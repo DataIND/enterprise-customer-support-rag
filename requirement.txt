@@ -13,3 +13,4 @@ python-multipart
 httpx
 tenacity
 structlog
+docling>=2.0.0

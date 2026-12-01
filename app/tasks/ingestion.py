@@ -14,13 +14,15 @@ from app.tasks.celery_app import celery_app
 
 
 def _read_text(path: Path) -> str:
-    """Best-effort text extraction for supported upload types."""
+    """Extract text from supported files using Docling for PDFs."""
     suffix = path.suffix.lower()
     if suffix in {".txt", ".md"}:
         return path.read_text(encoding="utf-8", errors="ignore")
     if suffix == ".pdf":
-        # Placeholder: integrate a PDF parser (e.g. pypdf) for production.
-        raise ValueError("PDF parsing is not yet implemented")
+        from docling.document_converter import DocumentConverter
+
+        result = DocumentConverter().convert(str(path))
+        return result.document.export_to_markdown()
     raise ValueError(f"Unsupported file type for ingestion: {suffix}")
 
 

@@ -18,7 +18,9 @@ The assistant retrieves relevant document chunks, supplies them as context to th
 - **Authentication:** JWT-based authentication reference implementation.
 - **Tenant isolation:** Scope document access and retrieval to the authenticated tenant.
 - **Access control:** Role-based access control for protected operations.
-- **LLM integration:** Provider abstraction for language-model integration.
+- **Local LLM:** Ollama provides local chat and embedding models through its OpenAI-compatible API.
+- **Document parsing:** Docling extracts PDF content as Markdown; plain text and Markdown are read directly.
+- **Model UI:** Open WebUI is available for interactive model experimentation.
 - **Containerization:** Docker and Docker Compose development environment.
 - **Automated testing:** Pytest-based tests and CI workflow.
 - **Operational documentation:** Architecture, threat model, runbook, and RAG evaluation guidance.
@@ -35,7 +37,9 @@ The assistant retrieves relevant document chunks, supplies them as context to th
 | ORM and migrations | SQLAlchemy, Alembic |
 | Background jobs | Celery |
 | Message broker / cache | Redis |
-| LLM integration | OpenAI-compatible provider adapter |
+| LLM / embeddings | Ollama OpenAI-compatible API |
+| PDF parsing | Docling |
+| Model UI | Open WebUI |
 | Authentication | JWT reference implementation |
 | Containers | Docker, Docker Compose |
 | Testing | Pytest |
@@ -139,13 +143,22 @@ cd enterprise-customer-support-rag
 cp .env.example .env
 ```
 
-Update `.env` with the required database, Redis, authentication, and LLM provider settings. Use strong secrets and never commit real credentials.
+The defaults use local Ollama models. Change `LLM_MODEL`, `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS` together if you choose different models. Use a strong JWT secret and never commit real credentials.
 
 ### 3. Start the services
 
 ```bash
 docker compose up --build
 ```
+
+Pull the configured models once:
+
+```bash
+docker compose exec ollama ollama pull qwen2.5:3b
+docker compose exec ollama ollama pull nomic-embed-text
+```
+
+Open WebUI is available at `http://localhost:3000`; the API is at `http://localhost:8000`.
 
 Check the Compose configuration and required environment variables before starting the application.
 
