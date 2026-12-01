@@ -20,7 +20,7 @@ The assistant retrieves relevant document chunks, supplies them as context to th
 - **Access control:** Role-based access control for protected operations.
 - **Local LLM:** Ollama provides local chat and embedding models through its OpenAI-compatible API.
 - **Document parsing:** Docling extracts PDF content as Markdown; plain text and Markdown are read directly.
-- **Model UI:** Open WebUI is available for interactive model experimentation.
+- **Model UI:** Open WebUI connects to Ollama for interactive model experimentation. It is not yet connected to the authenticated RAG API.
 - **Containerization:** Docker and Docker Compose development environment.
 - **Automated testing:** Pytest-based tests and CI workflow.
 - **Operational documentation:** Architecture, threat model, runbook, and RAG evaluation guidance.
@@ -45,6 +45,10 @@ The assistant retrieves relevant document chunks, supplies them as context to th
 | Testing | Pytest |
 | CI | GitHub Actions |
 
+The current RAG pipeline uses the project's provider adapter, custom chunking, and SQLAlchemy/pgvector retrieval. LangChain, LlamaIndex, LangGraph, Qdrant, Ragas, Langfuse, LiteLLM, and MCP are not wired into the runtime yet. CrewAI is a later option. MCP is a learning goal, not a runtime dependency.
+
+PostgreSQL with pgvector is the active vector store. Qdrant is intentionally not enabled alongside it: the current project has one vector retrieval path, and running two vector stores would require a defined synchronization and migration strategy.
+
 ## Architecture
 
 ```text
@@ -64,7 +68,7 @@ The assistant retrieves relevant document chunks, supplies them as context to th
                   +-----------+-----------+
                   |                       |
                   v                       v
-          Embedding / Retrieval      LLM Provider
+          Embed / Retrieve          Ollama
                   |                       ^
                   v                       |
           PostgreSQL + pgvector           |
@@ -84,7 +88,10 @@ The assistant retrieves relevant document chunks, supplies them as context to th
         Celery Background Worker <---- Redis
                 |
                 v
-        Parse / Chunk / Embed
+        Docling (PDF) / text reader
+                |
+                v
+        Chunk / Embed with Ollama
                 |
                 v
         PostgreSQL + pgvector
@@ -127,7 +134,7 @@ enterprise-customer-support-rag/
 - Docker and Docker Compose
 - PostgreSQL with the pgvector extension
 - Redis
-- An API key for the configured LLM provider
+- Ollama models pulled into the local Ollama service (commands below)
 
 ### 1. Clone the repository
 
@@ -164,7 +171,7 @@ Check the Compose configuration and required environment variables before starti
 
 ### 4. Apply database migrations
 
-If migrations are not automatically applied by the configured startup process, run the migration command in the application environment:
+The API container applies migrations during startup. To apply them manually, run:
 
 ```bash
 alembic upgrade head
@@ -174,13 +181,13 @@ Ensure PostgreSQL is ready and the database has the required extensions before r
 
 ### 5. Access the API
 
-When the application is running locally, the FastAPI documentation is typically available at:
+When the application is running locally, the API documentation is available at:
 
 - Swagger UI: `http://localhost:8000/docs`
 - ReDoc: `http://localhost:8000/redoc`
 - Health endpoint: `http://localhost:8000/health`
 
-Confirm the actual routes and exposed ports in the application configuration.
+The chat routes are under `/api/v1/chat`; inspect Swagger UI for request schemas and authentication requirements. Open WebUI (`http://localhost:3000`) is a separate Ollama interface and does not call these RAG routes.
 
 ## Typical RAG Workflow
 
@@ -220,13 +227,13 @@ Typical configuration categories include:
 - Application environment and log level
 - Database connection
 - Redis and Celery
-- LLM provider and API key
+- Ollama base URL and chat model
 - Embedding model
 - Chunk size and chunk overlap
 - Retrieval top-k and similarity threshold
 - JWT settings
 
-Do not assume every setting listed above is implemented. Verify the variables supported by the current code before deployment.
+Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector column schema. If you change embedding models after storing data, re-embed existing chunks and migrate the vector column as needed.
 
 ## Testing
 
