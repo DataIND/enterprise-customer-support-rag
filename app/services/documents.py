@@ -72,7 +72,13 @@ class DocumentService:
         self.db.commit()
         self.db.refresh(document)
 
-        ingest_document.delay(str(document.id))
+        try:
+            ingest_document.delay(str(document.id))
+        except Exception as exc:
+            document.status = DocumentStatus.FAILED
+            document.error_message = f"Failed to enqueue ingestion: {exc}"
+            self.db.commit()
+            self.db.refresh(document)
         return document
 
     def get_for_tenant(self, document_id: UUID, tenant_id: UUID) -> Document | None:

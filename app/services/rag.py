@@ -27,6 +27,49 @@ ABSTAIN_MESSAGE = (
 )
 
 
+def pgvector_supports_iterative_scan(version: str) -> bool:
+    """Return whether this pgvector release can filter an HNSW scan by tenant."""
+    parsed: list[int] = []
+    for part in version.split(".")[:2]:
+        digits = "".join(character for character in part if character.isdigit())
+        parsed.append(int(digits or "0"))
+    while len(parsed) < 2:
+        parsed.append(0)
+    return (parsed[0], parsed[1]) >= (0, 8)
+
+
+def enable_filtered_hnsw_scan(db: Session) -> None:
+    """Keep the cosine HNSW scan going until the tenant filter fills the limit."""
+    version = db.scalar(text("SELECT extversion FROM pg_extension WHERE extname = 'vector'"))
+    if not isinstance(version, str) or not pgvector_supports_iterative_scan(version):
+        return
+    db.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
+
+
+def tenant_scoped_search_statement(
+    *,
+    tenant_id: UUID,
+    query_embedding: list[float],
+    top_k: int,
+):
+    """Build a tenant-scoped cosine search. The tenant predicate is required."""
+    distance = DocumentChunk.embedding.cosine_distance(query_embedding)
+    return (
+        select(
+            DocumentChunk.id,
+            DocumentChunk.document_id,
+            DocumentChunk.content,
+            Document.filename,
+            (1 - distance).label("score"),
+        )
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .where(DocumentChunk.tenant_id == tenant_id)
+        .where(DocumentChunk.embedding.is_not(None))
+        .order_by(distance)
+        .limit(top_k)
+    )
+
+
 @dataclass
 class RetrievedChunk:
     """A retrieved chunk with similarity score."""
@@ -95,21 +138,11 @@ class Retriever:
             else settings.RETRIEVAL_SIMILARITY_THRESHOLD
         )
 
-        stmt = (
-            select(
-                DocumentChunk.id,
-                DocumentChunk.document_id,
-                DocumentChunk.content,
-                Document.filename,
-                (1 - DocumentChunk.embedding.cosine_distance(query_embedding)).label(
-                    "score"
-                ),
-            )
-            .join(Document, Document.id == DocumentChunk.document_id)
-            .where(DocumentChunk.tenant_id == tenant_id)
-            .where(DocumentChunk.embedding.is_not(None))
-            .order_by(text("score DESC"))
-            .limit(k)
+        enable_filtered_hnsw_scan(self.db)
+        stmt = tenant_scoped_search_statement(
+            tenant_id=tenant_id,
+            query_embedding=query_embedding,
+            top_k=k,
         )
         rows = self.db.execute(stmt).all()
         results: list[RetrievedChunk] = []

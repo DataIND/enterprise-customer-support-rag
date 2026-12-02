@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = "nomic-embed-text"
     EMBEDDING_DIMENSIONS: int = 768
 
-    # RAG tuning
+    # RAG tuning. Chunk size and overlap are cl100k token counts.
     CHUNK_SIZE: int = 800
     CHUNK_OVERLAP: int = 100
     RETRIEVAL_TOP_K: int = 5

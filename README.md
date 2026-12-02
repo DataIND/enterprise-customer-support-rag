@@ -189,7 +189,7 @@ The chat routes are under `/api/v1/chat`; inspect Swagger UI for request schemas
 1. Authenticate the user and identify the tenant.
 2. Upload a knowledge-base document.
 3. Create document metadata and schedule ingestion.
-4. Extract text and split it into overlapping chunks.
+4. Extract text and split it into overlapping token windows.
 5. Generate embeddings for each chunk.
 6. Store chunks, embeddings, and metadata in PostgreSQL with pgvector.
 7. Accept a customer question.
@@ -201,15 +201,15 @@ The chat routes are under `/api/v1/chat`; inspect Swagger UI for request schemas
 
 ## Example API Workflow
 
-The exact endpoints depend on the implementation. A typical workflow includes:
+The local API workflow uses these routes:
 
-| Operation | Purpose |
-|---|---|
-| Authentication | Obtain credentials or a token |
-| Document upload | Add knowledge-base content |
-| Ingestion status | Track document processing |
-| Ask a question | Retrieve context and generate an answer |
-| Health check | Check application health |
+| Operation | Request | Purpose |
+|---|---|---|
+| Authentication | `POST /api/v1/chat/token` | Obtain a development token |
+| Document upload | `POST /api/v1/documents` | Add knowledge-base content |
+| Ingestion status | `GET /api/v1/documents/{document_id}` | Track document processing |
+| Ask a question | `POST /api/v1/chat` | Retrieve context and generate an answer |
+| Health check | `GET /health` | Check application health |
 
 Use the Swagger UI to inspect the actual endpoint paths, request schemas, and authentication requirements.
 
@@ -224,11 +224,11 @@ Typical configuration categories include:
 - Redis and Celery
 - Ollama base URL and chat model
 - Embedding model
-- Chunk size and chunk overlap
+- Chunk size and chunk overlap, counted in tokens
 - Retrieval top-k and similarity threshold
 - JWT settings
 
-Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector column schema. If you change embedding models after storing data, re-embed existing chunks and migrate the vector column as needed.
+Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector column. `nomic-embed-text` uses 768 dimensions. Migration `002_embedding_hnsw` adds a cosine HNSW index on `document_chunks.embedding`. Searches still filter by `tenant_id`. If an existing database was created with `vector(1536)`, that migration resizes the column to `vector(768)` and discards the old vectors; re-ingest those documents before search. Removing the local Postgres volume and starting clean is the other option.
 
 ## Testing
 

@@ -33,6 +33,7 @@ class DocumentResponse(BaseModel):
     filename: str
     status: str
     tenant_id: UUID
+    error_message: str | None = None
 
 
 class ChatRequest(BaseModel):

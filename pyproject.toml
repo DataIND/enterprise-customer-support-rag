@@ -25,6 +25,7 @@ dependencies = [
   "python-jose[cryptography]>=3.3.0",
   "python-multipart>=0.0.9",
   "docling>=2.0.0",
+  "tiktoken>=0.7.0",
 ]
 
 [project.optional-dependencies]

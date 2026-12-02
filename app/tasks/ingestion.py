@@ -1,6 +1,7 @@
 """Asynchronous document ingestion: parse, chunk, embed, store."""
 
 import asyncio
+import os
 from pathlib import Path
 from uuid import UUID
 
@@ -8,9 +9,27 @@ from sqlalchemy import delete
 
 from app.db.models import Document, DocumentChunk, DocumentStatus
 from app.db.session import SessionLocal
-from app.rag.chunking import chunk_text
+from app.rag.chunking import chunk_text, count_tokens
 from app.rag.providers import get_embedding_provider
 from app.tasks.celery_app import celery_app
+
+
+def _pdf_converter():
+    """Build a Docling converter, using baked model artifacts when present."""
+    from docling.document_converter import DocumentConverter
+
+    artifacts = os.environ.get("DOCLING_ARTIFACTS_PATH")
+    if not artifacts:
+        return DocumentConverter()
+
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.document_converter import PdfFormatOption
+
+    options = PdfPipelineOptions(artifacts_path=artifacts)
+    return DocumentConverter(
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
+    )
 
 
 def _read_text(path: Path) -> str:
@@ -19,9 +38,7 @@ def _read_text(path: Path) -> str:
     if suffix in {".txt", ".md"}:
         return path.read_text(encoding="utf-8", errors="ignore")
     if suffix == ".pdf":
-        from docling.document_converter import DocumentConverter
-
-        result = DocumentConverter().convert(str(path))
+        result = _pdf_converter().convert(str(path))
         return result.document.export_to_markdown()
     raise ValueError(f"Unsupported file type for ingestion: {suffix}")
 
@@ -67,6 +84,7 @@ def ingest_document(self, document_id: str) -> dict:
                     chunk_index=index,
                     content=content,
                     embedding=embedding,
+                    token_count=count_tokens(content),
                 )
             )
 
@@ -77,13 +95,20 @@ def ingest_document(self, document_id: str) -> dict:
             "document_id": document_id,
             "chunks": len(chunks),
         }
-    except Exception as exc:  # noqa: BLE001 - surface failure on document record
+    except Exception as exc:  # noqa: BLE001 - record status, then retry or finish
         db.rollback()
+        retrying = self.request.retries < self.max_retries
         document = db.get(Document, UUID(document_id))
         if document is not None:
-            document.status = DocumentStatus.FAILED
-            document.error_message = str(exc)
+            if retrying:
+                document.status = DocumentStatus.PROCESSING
+                document.error_message = None
+            else:
+                document.status = DocumentStatus.FAILED
+                document.error_message = str(exc)
             db.commit()
-        raise self.retry(exc=exc, countdown=30)
+        if retrying:
+            raise self.retry(exc=exc, countdown=30) from exc
+        raise
     finally:
         db.close()
