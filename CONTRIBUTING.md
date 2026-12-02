@@ -5,7 +5,7 @@ Thanks for improving the Enterprise Customer Support RAG Assistant.
 ## Development setup
 
 1. Copy `.env.example` to `.env` and set local secrets (never commit real credentials).
-2. Prefer Docker Compose for PostgreSQL (pgvector) and Redis:
+2. Prefer Docker Compose for PostgreSQL (pgvector), Redis, and Ollama. The first start pulls the models named by `LLM_MODEL` and `EMBEDDING_MODEL`:
 
    ```bash
    docker compose up --build

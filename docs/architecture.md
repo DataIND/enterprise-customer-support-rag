@@ -14,6 +14,8 @@ The Enterprise Customer Support RAG Assistant is a multi-tenant FastAPI service 
 | Celery worker | Parse, chunk, embed, persist chunks |
 | PostgreSQL + pgvector | Metadata and vector similarity search |
 | Redis | Celery broker and result backend |
+| Ollama | Local chat and embedding models (OpenAI-compatible API) |
+| Ollama model pull | One-shot Compose service; pulls `LLM_MODEL` and `EMBEDDING_MODEL` from `.env` |
 | LLM / embedding adapters | Provider-agnostic HTTP clients |
 
 ## Request paths

@@ -32,11 +32,13 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
-    # Local Ollama exposes the OpenAI-compatible API under /v1.
+    # Local Ollama exposes an OpenAI-compatible API under /v1.
+    # These names match .env.example. Compose pulls both models on startup.
+    # Inside Compose, LLM_PROVIDER_BASE_URL is overridden to the ollama service.
     LLM_PROVIDER_BASE_URL: str = "http://localhost:11434/v1"
-    LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gpt-4o-mini"
-    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    LLM_API_KEY: str = "ollama"
+    LLM_MODEL: str = "qwen3:4b"
+    EMBEDDING_MODEL: str = "nomic-embed-text"
     EMBEDDING_DIMENSIONS: int = 768
 
     # RAG tuning

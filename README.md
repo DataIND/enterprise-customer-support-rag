@@ -134,7 +134,7 @@ enterprise-customer-support-rag/
 - Docker and Docker Compose
 - PostgreSQL with the pgvector extension
 - Redis
-- Ollama models pulled into the local Ollama service (commands below)
+- Docker Compose, which starts Ollama and pulls the models named in `.env`
 
 ### 1. Clone the repository
 
@@ -150,7 +150,7 @@ cd enterprise-customer-support-rag
 cp .env.example .env
 ```
 
-The defaults use local Ollama models. Change `LLM_MODEL`, `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS` together if you choose different models. Use a strong JWT secret and never commit real credentials.
+The defaults use local Ollama models: `qwen3:4b` for chat and `nomic-embed-text` for embeddings (768 dimensions). Application defaults, `.env.example`, and the Compose model pull all use those names. Change `LLM_MODEL`, `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS` together if you choose different models. Use a strong JWT secret and never commit real credentials.
 
 ### 3. Start the services
 
@@ -158,12 +158,7 @@ The defaults use local Ollama models. Change `LLM_MODEL`, `EMBEDDING_MODEL`, and
 docker compose up --build
 ```
 
-Pull the configured models once:
-
-```bash
-docker compose exec ollama ollama pull qwen2.5:3b
-docker compose exec ollama ollama pull nomic-embed-text
-```
+On startup, Compose pulls `LLM_MODEL` and `EMBEDDING_MODEL` from `.env` into the Ollama service before the API and worker start. The first run downloads the models and can take several minutes. Later runs reuse the `ollama` volume. If you change either model name, Compose runs the pull again.
 
 Open WebUI is available at `http://localhost:3000`; the API is at `http://localhost:8000`.
 

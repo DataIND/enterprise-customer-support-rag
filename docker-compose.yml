@@ -37,6 +37,30 @@ services:
       timeout: 5s
       retries: 12
 
+  # Pulls the same LLM_MODEL and EMBEDDING_MODEL values the API reads from .env.
+  ollama-pull:
+    image: ollama/ollama:latest
+    env_file:
+      - .env
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ -z "$${LLM_MODEL:-}" ] || [ -z "$${EMBEDDING_MODEL:-}" ]; then
+          echo "Set LLM_MODEL and EMBEDDING_MODEL in .env before starting." >&2
+          exit 1
+        fi
+        ollama pull "$$LLM_MODEL"
+        if [ "$$EMBEDDING_MODEL" != "$$LLM_MODEL" ]; then
+          ollama pull "$$EMBEDDING_MODEL"
+        fi
+    restart: "no"
+
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
     ports:
@@ -64,6 +88,8 @@ services:
         condition: service_healthy
       ollama:
         condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
@@ -86,6 +112,8 @@ services:
         condition: service_healthy
       ollama:
         condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
     command: celery -A app.tasks.celery_app.celery_app worker --loglevel=INFO
 
 volumes:
