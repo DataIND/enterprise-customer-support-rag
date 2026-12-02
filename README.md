@@ -6,21 +6,22 @@ An AI-powered customer support assistant that uses **Retrieval-Augmented Generat
 
 Traditional customer support systems often require customers to search documentation manually or wait for support agents. This project uses semantic retrieval and a Large Language Model (LLM) to generate context-aware answers grounded in relevant knowledge-base content.
 
-The assistant retrieves relevant document chunks, supplies them as context to the LLM, and returns an answer with source references. When sufficient evidence is unavailable, the system should abstain rather than invent an answer.
+A LangChain chain embeds the question, retrieves chunks for the caller’s tenant, and asks Ollama for a grounded answer. If nothing passes the similarity threshold, the chain returns an abstain message and does not call the chat model. The response includes source references. LangSmith records each run, and Ragas scores a fixed question set offline.
 
 ## Key Features
 
-- **Retrieval-Augmented Generation:** Retrieve relevant knowledge-base content before generating answers.
+- **Retrieval-Augmented Generation:** A LangChain chain retrieves tenant-scoped chunks before generating an answer, and abstains when the evidence is too weak.
 - **REST API:** FastAPI endpoints with request validation and OpenAPI documentation.
-- **Document ingestion:** Upload and process knowledge-base documents asynchronously.
-- **Semantic search:** PostgreSQL with pgvector for vector similarity search.
+- **Document ingestion:** Upload and process knowledge-base documents asynchronously. Docling reads PDFs; text is split into token windows and embedded with `OllamaEmbeddings`.
+- **Semantic search:** PostgreSQL with pgvector and a cosine HNSW index. The LangChain retriever calls the application’s tenant-scoped SQL and does not use LangChain’s default PGVector tables.
 - **Background processing:** Celery and Redis for asynchronous ingestion tasks.
 - **Authentication:** JWT-based authentication reference implementation.
 - **Tenant isolation:** Scope document access and retrieval to the authenticated tenant.
 - **Access control:** Role-based access control for protected operations.
-- **Local LLM:** Ollama provides local chat and embedding models through its OpenAI-compatible API.
-- **Document parsing:** Docling extracts PDF content as Markdown; plain text and Markdown are read directly.
-- **Model UI:** Open WebUI connects to Ollama for interactive model experimentation. It is not yet connected to the authenticated RAG API.
+- **Local LLM:** Ollama serves `qwen3:4b` for chat and `nomic-embed-text` (768 dimensions) for embeddings.
+- **Tracing:** LangSmith records chat and ingestion runs with tenant, retrieval scores, and whether the chain abstained.
+- **Evaluation:** Ragas scores faithfulness, answer relevancy, context precision, and abstain accuracy on `eval/golden.json`.
+- **Model UI:** Open WebUI talks to Ollama only. It does not call `POST /api/v1/chat`.
 - **Containerization:** Docker and Docker Compose development environment.
 - **Automated testing:** Pytest-based tests and CI workflow.
 - **Operational documentation:** Architecture, threat model, runbook, and RAG evaluation guidance.
@@ -37,17 +38,21 @@ The assistant retrieves relevant document chunks, supplies them as context to th
 | ORM and migrations | SQLAlchemy, Alembic |
 | Background jobs | Celery |
 | Message broker / cache | Redis |
-| LLM / embeddings | Ollama OpenAI-compatible API |
+| Orchestration | LangChain |
+| Chat model | Ollama `ChatOllama` (`qwen3:4b`) |
+| Embeddings | Ollama `OllamaEmbeddings` (`nomic-embed-text`) |
 | PDF parsing | Docling |
+| Tracing | LangSmith |
+| Evaluation | Ragas |
 | Model UI | Open WebUI |
 | Authentication | JWT reference implementation |
 | Containers | Docker, Docker Compose |
 | Testing | Pytest |
 | CI | GitHub Actions |
 
-The current RAG pipeline uses the project's provider adapter, custom chunking, and SQLAlchemy/pgvector retrieval. LangChain, LlamaIndex, LangGraph, Qdrant, Ragas, Langfuse, LiteLLM, and MCP are not wired into the runtime yet. CrewAI is a later option. MCP is a learning goal, not a runtime dependency.
+The LangChain retriever calls `Retriever.search` for the JWT tenant. Chunks live in the application tables, not in LangChain’s default PGVector tables. LlamaIndex, LangGraph, Qdrant, Langfuse, LiteLLM, and MCP are not part of this runtime. CrewAI is a later option. MCP is a learning goal, not a runtime dependency.
 
-PostgreSQL with pgvector is the active vector store. Qdrant is intentionally not enabled alongside it: the current project has one vector retrieval path, and running two vector stores would require a defined synchronization and migration strategy.
+PostgreSQL with pgvector is the only vector store. Qdrant is not enabled alongside it.
 
 ## Architecture
 
@@ -60,41 +65,52 @@ PostgreSQL with pgvector is the active vector store. Qdrant is intentionally not
                   Authentication / RBAC
                               |
                               v
-                    Customer Query API
+                    POST /api/v1/chat
                               |
                               v
                        RAG Service
                               |
-                  +-----------+-----------+
-                  |                       |
-                  v                       v
-          Embed / Retrieve          Ollama
-                  |                       ^
-                  v                       |
-          PostgreSQL + pgvector           |
-                  |                       |
-                  +---- Retrieved Context-+
-                              |
                               v
-                    Answer + Source References
+                      LangChain chain
+                              |
+              +---------------+----------------+
+              |                                |
+              v                                v
+     Tenant retriever                   ChatOllama qwen3:4b
+     nomic-embed-text                   (skipped on abstain)
+              |
+              v
+     Retriever.search(tenant_id)
+              |
+              v
+     PostgreSQL + pgvector (cosine HNSW)
+              |
+              v
+     Answer + sources, or abstain message
+              |
+              v
+           LangSmith
 
 
         Document Upload API
                 |
                 v
-        PostgreSQL Metadata
+        PostgreSQL metadata (pending)
                 |
                 v
-        Celery Background Worker <---- Redis
+        Celery worker <---- Redis
                 |
                 v
         Docling (PDF) / text reader
                 |
                 v
-        Chunk / Embed with Ollama
+        Token windows + OllamaEmbeddings
                 |
                 v
-        PostgreSQL + pgvector
+        Delete prior chunks, insert new rows
+                |
+                v
+           LangSmith
 ```
 
 ## Project Structure
@@ -105,9 +121,12 @@ enterprise-customer-support-rag/
 │   ├── api/              # API routes and request handling
 │   ├── core/             # Configuration and security
 │   ├── db/               # Database setup and models
-│   ├── rag/              # Retrieval and answer generation
-│   ├── services/         # Business logic and integrations
-│   └── tasks/            # Background processing
+│   ├── rag/              # Tenant-scoped retrieval used by the LangChain retriever
+│   ├── services/         # RAG chain mapping and document workflow
+│   └── tasks/            # Background ingestion
+├── eval/
+│   ├── golden.json       # Fixed questions, expected answers, and abstain flags
+│   └── run_ragas.py      # Offline Ragas runner
 ├── alembic/              # Database migrations
 ├── docs/
 │   ├── architecture.md
@@ -124,7 +143,7 @@ enterprise-customer-support-rag/
 └── README.md
 ```
 
-*The directory names above describe the intended organization; adjust them to match the actual files in your repository.*
+See `docs/architecture.md` for the request paths, tenant filter, and evaluation rules.
 
 ## Getting Started
 
@@ -186,18 +205,18 @@ The chat routes are under `/api/v1/chat`; inspect Swagger UI for request schemas
 
 ## Typical RAG Workflow
 
-1. Authenticate the user and identify the tenant.
+1. Authenticate the user and read `tenant_id` from the JWT.
 2. Upload a knowledge-base document.
-3. Create document metadata and schedule ingestion.
-4. Extract text and split it into overlapping token windows.
-5. Generate embeddings for each chunk.
-6. Store chunks, embeddings, and metadata in PostgreSQL with pgvector.
-7. Accept a customer question.
-8. Embed the question and retrieve relevant chunks within the tenant's permitted scope.
-9. Build a prompt using the retrieved context and question.
-10. Generate an answer using the configured LLM.
-11. Return the answer and source references.
-12. Evaluate retrieval quality, groundedness, latency, and cost.
+3. Store metadata as `pending` and enqueue ingestion. If the enqueue fails, mark the document `failed` and store the error.
+4. Parse the file with Docling for PDFs, then split the text into token windows of `CHUNK_SIZE` and `CHUNK_OVERLAP`.
+5. Embed each window with `OllamaEmbeddings` (`nomic-embed-text`).
+6. Delete that document’s existing chunks and insert the new rows in PostgreSQL with pgvector.
+7. Accept a customer question at `POST /api/v1/chat`.
+8. Embed the question and run the tenant-scoped cosine search. Drop chunks below `RETRIEVAL_SIMILARITY_THRESHOLD`.
+9. If no chunks remain, return the abstain message without calling `qwen3:4b`.
+10. Otherwise fill the system prompt with the retrieved text and ask `qwen3:4b` for an answer.
+11. Return `answer`, `abstained`, and source references.
+12. Read the LangSmith trace, then score the golden set with `python -m eval.run_ragas`.
 
 ## Example API Workflow
 
@@ -222,11 +241,11 @@ Typical configuration categories include:
 - Application environment and log level
 - Database connection
 - Redis and Celery
-- Ollama base URL and chat model
-- Embedding model
+- Ollama base URL, `qwen3:4b`, and `nomic-embed-text`
 - Chunk size and chunk overlap, counted in tokens
 - Retrieval top-k and similarity threshold
 - JWT settings
+- `LANGSMITH_API_KEY` and the LangSmith project. Keep the key out of git and keep the project private, because traces include retrieved excerpts.
 
 Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector column. `nomic-embed-text` uses 768 dimensions. Migration `002_embedding_hnsw` adds a cosine HNSW index on `document_chunks.embedding`. Searches still filter by `tenant_id`. If an existing database was created with `vector(1536)`, that migration resizes the column to `vector(768)` and discards the old vectors; re-ingest those documents before search. Removing the local Postgres volume and starting clean is the other option.
 
@@ -242,6 +261,14 @@ pytest -q
 If the project does not define a `dev` extra, install the development dependencies using the method specified in its configuration.
 
 Integration tests may require PostgreSQL, pgvector, Redis, and test credentials. Do not use production credentials or production customer data in tests.
+
+Score the fixed question set against the same chain the API uses:
+
+```bash
+python -m eval.run_ragas
+```
+
+`eval/golden.json` lists questions, expected answers, expected filenames, and whether the system should abstain. Rows marked `should_abstain` must return `abstained: true` and no sources. A retrieved chunk from another tenant fails the run.
 
 ## Security Considerations
 
@@ -290,7 +317,7 @@ Review `docs/` for the architecture, threat model, operational runbook, and RAG 
 - Conversation history with tenant-aware access control
 - Human handoff to a support agent
 - Feedback collection and answer-quality analytics
-- RAG evaluation datasets and regression tests
+- A larger Ragas golden set and regression runs in CI
 - OpenTelemetry tracing and operational dashboards
 - PostgreSQL Row-Level Security
 - Transactional outbox for reliable ingestion scheduling
