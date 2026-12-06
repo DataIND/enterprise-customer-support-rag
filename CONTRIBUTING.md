@@ -22,11 +22,21 @@ Thanks for improving the Enterprise Customer Support RAG Assistant.
    celery -A app.tasks.celery_app.celery_app worker --loglevel=INFO
    ```
 
-## Tests
+## Checks
+
+Install the dev tools and git hooks once:
 
 ```bash
-pytest -q
+make install
 ```
+
+Before opening a pull request, run lint, type checks and tests:
+
+```bash
+make check
+```
+
+`make format` fixes lint issues and formats the code. Run `make help` to list every target.
 
 Keep unit tests free of production credentials and customer data. Integration tests that need PostgreSQL/Redis should use Compose services or CI fixtures.
 

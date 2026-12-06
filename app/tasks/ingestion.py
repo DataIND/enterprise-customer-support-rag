@@ -72,9 +72,7 @@ def ingest_document(self, document_id: str) -> dict:
         embeddings = asyncio.run(_embed_chunks(chunks))
 
         # Replace prior chunks for idempotent re-ingestion.
-        db.execute(
-            delete(DocumentChunk).where(DocumentChunk.document_id == document.id)
-        )
+        db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))
 
         for index, (content, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
             db.add(
@@ -95,7 +93,7 @@ def ingest_document(self, document_id: str) -> dict:
             "document_id": document_id,
             "chunks": len(chunks),
         }
-    except Exception as exc:  # noqa: BLE001 - record status, then retry or finish
+    except Exception as exc:
         db.rollback()
         retrying = self.request.retries < self.max_retries
         document = db.get(Document, UUID(document_id))

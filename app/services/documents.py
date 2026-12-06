@@ -37,9 +37,7 @@ class DocumentService:
             raise ValueError(f"Unsupported file type: {suffix or '(none)'}")
         max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
         if size > max_bytes:
-            raise ValueError(
-                f"File exceeds max size of {settings.MAX_UPLOAD_SIZE_MB} MB"
-            )
+            raise ValueError(f"File exceeds max size of {settings.MAX_UPLOAD_SIZE_MB} MB")
 
     async def upload(
         self,

@@ -329,7 +329,7 @@ Contributions are welcome. Please read `CONTRIBUTING.md`, create a focused branc
 
 ## License
 
-Choose a license before publishing this repository. If you intend to make the project open source, add a `LICENSE` file containing the license you select.
+This project is licensed under the MIT License. See `LICENSE` for details.
 
 ## Author
 

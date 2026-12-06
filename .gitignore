@@ -1,0 +1,72 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local configuration and secrets
+.env
+
+# Local data
+uploads/
+eval/results/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+# Byte-compiled / cache
+*$py.class
+*.so
+.Python
+env/
+ENV/
+# Packaging / build
+.eggs/
+*.egg
+pip-wheel-metadata/
+# Environment / secrets
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+# IDE / editor
+*.swp
+*.swo
+*~
+# OS
+Thumbs.db
+# Tests / coverage / type checkers
+.coverage.*
+.tox/
+.nox/
+.pytype/
+*.cover
+# Celery
+celerybeat-schedule
+celerybeat.pid
+# Local uploads / runtime data
+/tmp/
+*.sqlite3
+*.db
+# Docker / local overrides
+docker-compose.override.yml
+# Logs
+*.log
+logs/
+# Jupyter
+.ipynb_checkpoints/
