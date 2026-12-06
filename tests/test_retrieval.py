@@ -22,11 +22,11 @@ class _DB:
         self.version = version
         self.calls = []
 
-    def scalar(self, statement):
+    async def scalar(self, statement):
         self.calls.append(statement)
         return self.version
 
-    def execute(self, statement):
+    async def execute(self, statement):
         self.calls.append(statement)
         return _Rows()
 
@@ -56,17 +56,19 @@ def test_search_statement_filters_tenant_and_orders_by_cosine() -> None:
     assert "embedding IS NOT NULL" in sql
 
 
-def test_search_enables_iterative_scan_on_pgvector_0_8() -> None:
+async def test_search_enables_iterative_scan_on_pgvector_0_8() -> None:
     db = _DB("0.8.0")
-    Retriever(db).search(tenant_id=uuid4(), query_embedding=[0.1, 0.2], top_k=3, threshold=0.0)
+    await Retriever(db).search(
+        tenant_id=uuid4(), query_embedding=[0.1, 0.2], top_k=3, threshold=0.0
+    )
     rendered = [str(call) for call in db.calls]
     assert any("hnsw.iterative_scan" in statement for statement in rendered)
     assert any("document_chunks.tenant_id" in statement for statement in rendered)
 
 
-def test_search_skips_iterative_scan_on_older_pgvector() -> None:
+async def test_search_skips_iterative_scan_on_older_pgvector() -> None:
     db = _DB("0.7.0")
-    enable_filtered_hnsw_scan(db)
+    await enable_filtered_hnsw_scan(db)
     rendered = [str(call) for call in db.calls]
     assert rendered
     assert all("hnsw.iterative_scan" not in statement for statement in rendered)

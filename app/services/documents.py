@@ -1,11 +1,13 @@
 """Document upload and metadata management."""
 
+import asyncio
 import uuid
 from pathlib import Path
 from uuid import UUID
 
 from fastapi import UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.models import Document, DocumentStatus, Tenant
@@ -15,18 +17,16 @@ from app.tasks.ingestion import ingest_document
 class DocumentService:
     """Handles document metadata and ingestion scheduling."""
 
-    def __init__(self, db: Session, *, upload_dir: str = "/tmp/rag_uploads") -> None:
+    def __init__(self, db: AsyncSession, *, upload_dir: str | None = None) -> None:
         self.db = db
-        self.upload_dir = Path(upload_dir)
-        self.upload_dir.mkdir(parents=True, exist_ok=True)
+        self.upload_dir = Path(upload_dir or settings.UPLOAD_DIR)
 
-    def _ensure_tenant(self, tenant_id: UUID) -> None:
-        tenant = self.db.get(Tenant, tenant_id)
-        if tenant is None:
-            self.db.add(Tenant(id=tenant_id, name=f"tenant-{tenant_id}"))
-            self.db.flush()
+    @staticmethod
+    def _max_bytes() -> int:
+        return settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
-    def _validate_file(self, file: UploadFile, size: int) -> None:
+    @staticmethod
+    def _validate_name(file: UploadFile) -> None:
         allowed = {
             ext.strip().lower()
             for ext in settings.ALLOWED_UPLOAD_EXTENSIONS.split(",")
@@ -35,9 +35,16 @@ class DocumentService:
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in allowed:
             raise ValueError(f"Unsupported file type: {suffix or '(none)'}")
-        max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-        if size > max_bytes:
+
+    def _validate_size(self, size: int | None) -> None:
+        if size is not None and size > self._max_bytes():
             raise ValueError(f"File exceeds max size of {settings.MAX_UPLOAD_SIZE_MB} MB")
+
+    async def _ensure_tenant(self, tenant_id: UUID) -> None:
+        tenant = await self.db.get(Tenant, tenant_id)
+        if tenant is None:
+            self.db.add(Tenant(id=tenant_id, name=f"tenant-{tenant_id}"))
+            await self.db.flush()
 
     async def upload(
         self,
@@ -47,15 +54,17 @@ class DocumentService:
         file: UploadFile,
     ) -> Document:
         """Persist upload metadata and enqueue background ingestion."""
+        self._validate_name(file)
+        # Reject on the declared size before reading the body into memory.
+        self._validate_size(file.size)
         content = await file.read()
-        self._validate_file(file, len(content))
-        self._ensure_tenant(tenant_id)
+        self._validate_size(len(content))
+        await self._ensure_tenant(tenant_id)
 
         document_id = uuid.uuid4()
-        filename = file.filename or f"{document_id}.bin"
+        filename = Path(file.filename or f"{document_id}.bin").name
         storage_path = self.upload_dir / str(tenant_id) / f"{document_id}_{filename}"
-        storage_path.parent.mkdir(parents=True, exist_ok=True)
-        storage_path.write_bytes(content)
+        await asyncio.to_thread(_write_file, storage_path, content)
 
         document = Document(
             id=document_id,
@@ -67,21 +76,30 @@ class DocumentService:
             uploaded_by=uploaded_by,
         )
         self.db.add(document)
-        self.db.commit()
-        self.db.refresh(document)
+        await self.db.commit()
+        # Read the row back before enqueueing, so the response reports the state at
+        # upload time ("pending") however quickly the worker picks the job up.
+        await self.db.refresh(document)
 
         try:
-            ingest_document.delay(str(document.id))
+            # Publishing to the broker is blocking network I/O; keep it off the event loop.
+            await asyncio.to_thread(ingest_document.delay, str(document.id))
         except Exception as exc:
             document.status = DocumentStatus.FAILED
             document.error_message = f"Failed to enqueue ingestion: {exc}"
-            self.db.commit()
-            self.db.refresh(document)
+            await self.db.commit()
+            await self.db.refresh(document)
         return document
 
-    def get_for_tenant(self, document_id: UUID, tenant_id: UUID) -> Document | None:
+    async def get_for_tenant(self, document_id: UUID, tenant_id: UUID) -> Document | None:
         """Fetch a document limited to the caller's tenant."""
-        document = self.db.get(Document, document_id)
-        if document is None or document.tenant_id != tenant_id:
-            return None
-        return document
+        stmt = select(Document).where(
+            Document.id == document_id,
+            Document.tenant_id == tenant_id,
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+
+def _write_file(path: Path, content: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)

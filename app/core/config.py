@@ -47,7 +47,8 @@ class Settings(BaseSettings):
     RETRIEVAL_TOP_K: int = 5
     RETRIEVAL_SIMILARITY_THRESHOLD: float = 0.7
 
-    # Upload limits
+    # Uploads
+    UPLOAD_DIR: str = "/tmp/rag_uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
     ALLOWED_UPLOAD_EXTENSIONS: str = ".txt,.md,.pdf"
 

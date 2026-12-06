@@ -1,7 +1,9 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down logs test lint format typecheck check seed eval demo clean
+.PHONY: help install up down logs db test test-integration cov lint format typecheck check seed eval demo clean
 
 COMPOSE ?= docker compose
+# Integration tests reset this database; its name must contain "test".
+TEST_DATABASE_URL ?= postgresql+psycopg://postgres:postgres@localhost:5432/rag_test
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -19,8 +21,17 @@ down: ## Stop the stack
 logs: ## Follow API and worker logs
 	$(COMPOSE) logs -f api worker
 
-test: ## Run the test suite
+db: ## Start only PostgreSQL (for integration tests)
+	$(COMPOSE) up -d --wait db
+
+test: ## Run unit tests (integration tests skip without TEST_DATABASE_URL)
 	pytest -q
+
+test-integration: db ## Run unit and integration tests against the Compose database
+	TEST_DATABASE_URL=$(TEST_DATABASE_URL) pytest -q
+
+cov: db ## Run all tests with coverage (fails under 80%)
+	TEST_DATABASE_URL=$(TEST_DATABASE_URL) pytest -q --cov --cov-report=term --cov-fail-under=80
 
 lint: ## Check lint and formatting
 	ruff check .
@@ -33,7 +44,7 @@ format: ## Fix lint issues and format code
 typecheck: ## Run mypy
 	mypy
 
-check: lint typecheck test ## Run lint, type checks and tests
+check: lint typecheck test-integration ## Run lint, type checks and all tests
 
 seed: ## Load demo tenants and documents (added in Phase 4)
 	@test -f scripts/seed_demo.py || { echo "scripts/seed_demo.py is not added yet (Phase 4)."; exit 1; }
