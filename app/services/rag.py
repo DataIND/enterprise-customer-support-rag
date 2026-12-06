@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.models import Document, DocumentChunk
@@ -36,12 +36,12 @@ def pgvector_supports_iterative_scan(version: str) -> bool:
     return (parsed[0], parsed[1]) >= (0, 8)
 
 
-def enable_filtered_hnsw_scan(db: Session) -> None:
+async def enable_filtered_hnsw_scan(db: AsyncSession) -> None:
     """Keep the cosine HNSW scan going until the tenant filter fills the limit."""
-    version = db.scalar(text("SELECT extversion FROM pg_extension WHERE extname = 'vector'"))
+    version = await db.scalar(text("SELECT extversion FROM pg_extension WHERE extname = 'vector'"))
     if not isinstance(version, str) or not pgvector_supports_iterative_scan(version):
         return
-    db.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
+    await db.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
 
 
 def tenant_scoped_search_statement(
@@ -115,10 +115,10 @@ def build_user_prompt(*, question: str, contexts: list[str]) -> str:
 class Retriever:
     """Retrieve relevant chunks for a tenant using pgvector."""
 
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    def search(
+    async def search(
         self,
         *,
         tenant_id: UUID,
@@ -130,13 +130,13 @@ class Retriever:
         k = top_k or settings.RETRIEVAL_TOP_K
         min_score = threshold if threshold is not None else settings.RETRIEVAL_SIMILARITY_THRESHOLD
 
-        enable_filtered_hnsw_scan(self.db)
+        await enable_filtered_hnsw_scan(self.db)
         stmt = tenant_scoped_search_statement(
             tenant_id=tenant_id,
             query_embedding=query_embedding,
             top_k=k,
         )
-        rows = self.db.execute(stmt).all()
+        rows = (await self.db.execute(stmt)).all()
         results: list[RetrievedChunk] = []
         for row in rows:
             if row.score is None or float(row.score) < min_score:
@@ -158,7 +158,7 @@ class RAGService:
 
     def __init__(
         self,
-        db: Session,
+        db: AsyncSession,
         *,
         embeddings: EmbeddingProvider | None = None,
         llm: LLMProvider | None = None,
@@ -175,7 +175,7 @@ class RAGService:
         if not query_vectors:
             return RAGResult(answer=ABSTAIN_MESSAGE, abstained=True, sources=[])
 
-        hits = self.retriever.search(
+        hits = await self.retriever.search(
             tenant_id=tenant_id,
             query_embedding=query_vectors[0],
         )

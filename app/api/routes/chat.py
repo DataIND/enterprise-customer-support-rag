@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import CurrentUser, create_access_token, get_current_user
 from app.db.session import get_db
@@ -41,7 +41,7 @@ async def issue_token(body: TokenRequest) -> TokenResponse:
 async def ask_question(
     body: ChatRequest,
     user: Annotated[CurrentUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ChatResponse:
     """Retrieve tenant-scoped context and generate a grounded answer."""
     service = RAGService(db)

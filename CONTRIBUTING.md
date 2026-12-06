@@ -30,15 +30,18 @@ Install the dev tools and git hooks once:
 make install
 ```
 
-Before opening a pull request, run lint, type checks and tests:
+Before opening a pull request, run lint, type checks and all tests. This starts the Compose database for the integration tests:
 
 ```bash
 make check
 ```
 
+Integration tests live in `tests/integration/` and need `TEST_DATABASE_URL` (the Makefile sets it to a `rag_test` database on the Compose Postgres). They reset that database, so never point it at one you care about.
+
+Keep tests free of production credentials and customer data.
+
 `make format` fixes lint issues and formats the code. Run `make help` to list every target.
 
-Keep unit tests free of production credentials and customer data. Integration tests that need PostgreSQL/Redis should use Compose services or CI fixtures.
 
 ## Coding guidelines
 

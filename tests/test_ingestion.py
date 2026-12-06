@@ -1,6 +1,5 @@
 """Ingestion enqueue, retry, and idempotent chunk replacement."""
 
-import asyncio
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -16,6 +15,7 @@ class _Upload:
     def __init__(self, name: str, data: bytes) -> None:
         self.filename = name
         self.content_type = "text/plain"
+        self.size = len(data)
         self._data = data
 
     async def read(self) -> bytes:
@@ -28,7 +28,7 @@ class _Session:
         self.statements: list[object] = []
         self.commits = 0
 
-    def get(self, model, key):
+    async def get(self, model, key):
         if model is Tenant:
             return next((row for row in self.added if isinstance(row, Tenant)), None)
         return None
@@ -36,33 +36,27 @@ class _Session:
     def add(self, obj) -> None:
         self.added.append(obj)
 
-    def flush(self) -> None:
+    async def flush(self) -> None:
         return None
 
-    def commit(self) -> None:
+    async def commit(self) -> None:
         self.commits += 1
 
-    def refresh(self, obj) -> None:
-        return None
-
-    def execute(self, statement):
-        self.statements.append(statement)
+    async def refresh(self, obj) -> None:
         return None
 
 
-def test_enqueue_failure_marks_document_failed(tmp_path, monkeypatch) -> None:
+async def test_enqueue_failure_marks_document_failed(tmp_path, monkeypatch) -> None:
     def fail_enqueue(*_args, **_kwargs):
         raise ConnectionError("broker down")
 
     monkeypatch.setattr("app.services.documents.ingest_document.delay", fail_enqueue)
     session = _Session()
     service = DocumentService(session, upload_dir=str(tmp_path))
-    document = asyncio.run(
-        service.upload(
-            tenant_id=uuid4(),
-            uploaded_by="agent-1",
-            file=_Upload("faq.txt", b"Reset the password."),
-        )
+    document = await service.upload(
+        tenant_id=uuid4(),
+        uploaded_by="agent-1",
+        file=_Upload("faq.txt", b"Reset the password."),
     )
 
     assert document.status == DocumentStatus.FAILED
