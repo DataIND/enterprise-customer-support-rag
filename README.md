@@ -251,16 +251,28 @@ Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector c
 
 ## Testing
 
-Install the project and its development dependencies using the commands supported by `pyproject.toml`. For example:
+Install the project with its development tools:
 
 ```bash
-pip install -e ".[dev]"
-pytest -q
+make install
 ```
 
-If the project does not define a `dev` extra, install the development dependencies using the method specified in its configuration.
+Unit tests need no services. Integration tests run against a real PostgreSQL with pgvector; `make test-integration` starts the Compose database and runs everything:
 
-Integration tests may require PostgreSQL, pgvector, Redis, and test credentials. Do not use production credentials or production customer data in tests.
+```bash
+make test         # unit tests; integration tests are skipped
+make test-integration
+make cov          # all tests with coverage, failing under 80%
+```
+
+Integration tests read `TEST_DATABASE_URL`. They create the database if it is missing and rebuild its schema from the Alembic migrations, so the database name must contain `test`. Ollama is replaced by deterministic fakes, so no model server is needed. They cover:
+
+- migrations (upgrade, downgrade, HNSW index, 768-dimension column)
+- tenant isolation in the search query and through the API
+- the full flow: token, upload, ingestion, answer with sources, and abstain without calling the model
+- re-ingestion replacing chunks, empty documents failing, and upload filenames that try to leave the upload folder
+
+CI runs lint, type checks and all tests against a `pgvector/pgvector:pg16` service. Do not use production credentials or production customer data in tests.
 
 Score the fixed question set against the same chain the API uses:
 

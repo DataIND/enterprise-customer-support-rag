@@ -58,6 +58,8 @@ Every document and chunk row includes `tenant_id`. The LangChain retriever recei
 
 ## Design notes
 
+- The API uses async SQLAlchemy (`AsyncSession` on psycopg 3), so database calls do not block the event loop. File writes and the Celery enqueue run in a worker thread for the same reason. The Celery worker and Alembic are synchronous and keep a sync engine on the same `DATABASE_URL`.
+- Document lookups filter by `tenant_id` in SQL, so a document from another tenant is never loaded. Uploaded filenames are reduced to their base name before they are stored.
 - Retrieved document text is untrusted. The system prompt tells the model to ignore instructions found inside the context.
 - The JWT token route is a development reference. Production should use a managed identity provider or JWKS.
 - Every search filters `document_chunks.tenant_id` and orders by cosine distance (`<=>`). A cosine HNSW index on `embedding` supports that order. On pgvector 0.8 or newer, the search enables iterative HNSW scan so the tenant filter still fills the limit.
