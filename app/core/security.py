@@ -49,8 +49,7 @@ def create_access_token(
 ) -> str:
     """Create a signed JWT access token."""
     expire = datetime.now(UTC) + (
-        expires_delta
-        or timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta or timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     payload: dict[str, Any] = {
         "sub": subject,
@@ -82,9 +81,7 @@ def decode_access_token(token: str) -> TokenPayload:
 
 
 async def get_current_user(
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
-    ],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> CurrentUser:
     """Extract the current user from the Authorization header."""
     if credentials is None or credentials.scheme.lower() != "bearer":
