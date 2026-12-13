@@ -77,6 +77,9 @@ services:
     build: .
     env_file:
       - .env
+    environment:
+      # Reach the ollama service even if an older .env has no OLLAMA_BASE_URL.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     ports:
       - "8000:8000"
     volumes:
@@ -103,6 +106,9 @@ services:
     build: .
     env_file:
       - .env
+    environment:
+      # Reach the ollama service even if an older .env has no OLLAMA_BASE_URL.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     volumes:
       - uploads:/tmp/rag_uploads
     depends_on:

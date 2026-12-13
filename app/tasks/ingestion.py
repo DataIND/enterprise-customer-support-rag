@@ -1,6 +1,5 @@
 """Asynchronous document ingestion: parse, chunk, embed, store."""
 
-import asyncio
 import os
 from pathlib import Path
 from uuid import UUID
@@ -10,7 +9,7 @@ from sqlalchemy import delete
 from app.db.models import Document, DocumentChunk, DocumentStatus
 from app.db.session import SessionLocal
 from app.rag.chunking import chunk_text, count_tokens
-from app.rag.providers import get_embedding_provider
+from app.rag.providers import get_embeddings
 from app.tasks.celery_app import celery_app
 
 
@@ -43,9 +42,8 @@ def _read_text(path: Path) -> str:
     raise ValueError(f"Unsupported file type for ingestion: {suffix}")
 
 
-async def _embed_chunks(chunks: list[str]) -> list[list[float]]:
-    provider = get_embedding_provider()
-    return await provider.embed(chunks)
+def _embed_chunks(chunks: list[str]) -> list[list[float]]:
+    return get_embeddings().embed_documents(chunks)
 
 
 @celery_app.task(name="ingest_document", bind=True, max_retries=3)
@@ -69,7 +67,7 @@ def ingest_document(self, document_id: str) -> dict:
             db.commit()
             return {"status": "failed", "reason": "empty"}
 
-        embeddings = asyncio.run(_embed_chunks(chunks))
+        embeddings = _embed_chunks(chunks)
 
         # Replace prior chunks for idempotent re-ingestion.
         db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))

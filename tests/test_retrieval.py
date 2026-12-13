@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy.dialects import postgresql
 
-from app.services.rag import (
+from app.rag.search import (
     Retriever,
     enable_filtered_hnsw_scan,
     pgvector_supports_iterative_scan,

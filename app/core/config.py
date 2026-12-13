@@ -32,12 +32,14 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
-    # Local Ollama exposes an OpenAI-compatible API under /v1.
-    # These names match .env.example. Compose pulls both models on startup.
-    # Inside Compose, LLM_PROVIDER_BASE_URL is overridden to the ollama service.
-    LLM_PROVIDER_BASE_URL: str = "http://localhost:11434/v1"
-    LLM_API_KEY: str = "ollama"
+    # Ollama's native API, used by ChatOllama and OllamaEmbeddings (no /v1 suffix).
+    # These names match .env.example. Compose pulls both models on startup and
+    # points the API and worker at the ollama service.
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
     LLM_MODEL: str = "qwen3:4b"
+    LLM_TEMPERATURE: float = 0.2
+    # Seconds to wait for Ollama before failing a chat or embedding call.
+    LLM_TIMEOUT_SECONDS: float = 90.0
     EMBEDDING_MODEL: str = "nomic-embed-text"
     EMBEDDING_DIMENSIONS: int = 768
 

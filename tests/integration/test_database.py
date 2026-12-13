@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from app.db.models import Document, DocumentChunk, DocumentStatus, Tenant
-from app.services.rag import Retriever, tenant_scoped_search_statement
-from tests.integration.conftest import HashEmbeddings, alembic_config
+from app.rag.search import Retriever, tenant_scoped_search_statement
+from tests.fakes import HashEmbeddings
+from tests.integration.conftest import alembic_config
 
 INDEX_NAME = "ix_document_chunks_embedding_cosine_hnsw"
 

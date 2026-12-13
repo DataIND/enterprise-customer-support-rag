@@ -110,7 +110,7 @@ def test_retry_leaves_document_processing(monkeypatch) -> None:
     document = _document()
     session = _IngestSession(document)
 
-    async def explode(_chunks):
+    def explode(_chunks):
         raise RuntimeError("embed unavailable")
 
     monkeypatch.setattr("app.tasks.ingestion.SessionLocal", lambda: session)
@@ -134,7 +134,7 @@ def test_last_retry_marks_document_failed(monkeypatch) -> None:
     document = _document()
     session = _IngestSession(document)
 
-    async def explode(_chunks):
+    def explode(_chunks):
         raise RuntimeError("embed unavailable")
 
     monkeypatch.setattr("app.tasks.ingestion.SessionLocal", lambda: session)
@@ -156,7 +156,7 @@ def test_reingest_deletes_chunks_before_insert(monkeypatch) -> None:
     document = _document()
     session = _IngestSession(document)
 
-    async def embed(chunks):
+    def embed(chunks):
         return [[0.1, 0.2] for _ in chunks]
 
     monkeypatch.setattr("app.tasks.ingestion.SessionLocal", lambda: session)
