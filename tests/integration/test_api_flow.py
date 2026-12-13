@@ -6,8 +6,8 @@ from pathlib import Path
 import httpx
 
 from app.core.config import settings
-from app.services.rag import ABSTAIN_MESSAGE
-from tests.integration.conftest import RecordingLLM
+from app.rag.chain import ABSTAIN_MESSAGE
+from tests.fakes import RecordingChatModel
 
 REFUND_POLICY = (
     "Refund policy. Refunds are issued within 14 days of purchase. "
@@ -42,7 +42,7 @@ async def _ask(client: httpx.AsyncClient, headers: dict, question: str) -> dict:
 
 
 async def test_upload_ingest_and_answer_with_sources(
-    client: httpx.AsyncClient, llm: RecordingLLM
+    client: httpx.AsyncClient, llm: RecordingChatModel
 ) -> None:
     tenant = uuid.uuid4()
     headers = await _login(client, tenant)
@@ -57,7 +57,7 @@ async def test_upload_ingest_and_answer_with_sources(
 
     body = await _ask(client, headers, "How many days until refunds are issued?")
     assert body["abstained"] is False
-    assert body["answer"] == RecordingLLM.ANSWER
+    assert body["answer"] == llm.answer
     assert body["sources"]
     assert {s["filename"] for s in body["sources"]} == {"refunds.txt"}
     assert all(s["document_id"] == uploaded["id"] for s in body["sources"])
@@ -67,7 +67,7 @@ async def test_upload_ingest_and_answer_with_sources(
 
 
 async def test_off_topic_question_abstains_without_calling_the_model(
-    client: httpx.AsyncClient, llm: RecordingLLM
+    client: httpx.AsyncClient, llm: RecordingChatModel
 ) -> None:
     headers = await _login(client, uuid.uuid4())
     await _upload(client, headers)
@@ -75,11 +75,11 @@ async def test_off_topic_question_abstains_without_calling_the_model(
     body = await _ask(client, headers, "What is the weather like in Paris?")
 
     assert body == {"answer": ABSTAIN_MESSAGE, "abstained": True, "sources": []}
-    assert llm.prompts == []
+    assert llm.calls == []
 
 
 async def test_other_tenant_cannot_see_the_document_or_its_content(
-    client: httpx.AsyncClient, llm: RecordingLLM
+    client: httpx.AsyncClient, llm: RecordingChatModel
 ) -> None:
     owner = await _login(client, uuid.uuid4())
     other = await _login(client, uuid.uuid4())
@@ -91,7 +91,7 @@ async def test_other_tenant_cannot_see_the_document_or_its_content(
     body = await _ask(client, other, "How many days until refunds are issued?")
     assert body["abstained"] is True
     assert body["sources"] == []
-    assert llm.prompts == []
+    assert llm.calls == []
 
 
 async def test_uploaded_filename_cannot_escape_the_upload_folder(

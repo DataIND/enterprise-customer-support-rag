@@ -121,8 +121,8 @@ enterprise-customer-support-rag/
 │   ├── api/              # API routes and request handling
 │   ├── core/             # Configuration and security
 │   ├── db/               # Database setup and models
-│   ├── rag/              # Tenant-scoped retrieval used by the LangChain retriever
-│   ├── services/         # RAG chain mapping and document workflow
+│   ├── rag/              # pgvector search, LangChain retriever and chain, Ollama models
+│   ├── services/         # Runs the chain for a tenant; document upload workflow
 │   └── tasks/            # Background ingestion
 ├── eval/
 │   ├── golden.json       # Fixed questions, expected answers, and abstain flags
@@ -241,11 +241,13 @@ Typical configuration categories include:
 - Application environment and log level
 - Database connection
 - Redis and Celery
-- Ollama base URL, `qwen3:4b`, and `nomic-embed-text`
+- `OLLAMA_BASE_URL` (Ollama's native API, without `/v1`), `qwen3:4b` with thinking turned off, `nomic-embed-text`, model temperature, and request timeout
 - Chunk size and chunk overlap, counted in tokens
 - Retrieval top-k and similarity threshold
 - JWT settings
 - `LANGSMITH_API_KEY` and the LangSmith project. Keep the key out of git and keep the project private, because traces include retrieved excerpts.
+
+Upgrading from an older `.env`: `LLM_PROVIDER_BASE_URL` and `LLM_API_KEY` are no longer read. Replace them with `OLLAMA_BASE_URL=http://ollama:11434`. Compose already points the API and worker at the `ollama` service when the variable is missing.
 
 Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector column. `nomic-embed-text` uses 768 dimensions. Migration `002_embedding_hnsw` adds a cosine HNSW index on `document_chunks.embedding`. Searches still filter by `tenant_id`. If an existing database was created with `vector(1536)`, that migration resizes the column to `vector(768)` and discards the old vectors; re-ingest those documents before search. Removing the local Postgres volume and starting clean is the other option.
 
