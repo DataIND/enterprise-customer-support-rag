@@ -27,6 +27,7 @@ dependencies = [
   "tiktoken>=0.7.0",
   "langchain-core>=1.0.0,<2",
   "langchain-ollama>=1.0.0,<2",
+  "langsmith>=0.3.0,<1",
 ]
 
 [project.optional-dependencies]
@@ -79,7 +80,7 @@ extend-immutable-calls = ["fastapi.File", "fastapi.Depends", "fastapi.Query", "f
 
 [tool.mypy]
 python_version = "3.11"
-files = ["app"]
+files = ["app", "ui", "scripts"]
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 warn_redundant_casts = true

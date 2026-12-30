@@ -61,8 +61,11 @@ services:
         fi
     restart: "no"
 
+  # Optional model playground: chats with Ollama directly, without retrieval or tenants.
+  # Start it with `make playground` (docker compose --profile playground up -d open-webui).
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
+    profiles: ["playground"]
     ports:
       - "3000:8080"
     environment:
@@ -96,6 +99,12 @@ services:
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
     develop:
       watch:
         - action: sync
@@ -121,6 +130,19 @@ services:
       ollama-pull:
         condition: service_completed_successfully
     command: celery -A app.tasks.celery_app.celery_app worker --loglevel=INFO
+
+  # Streamlit demo UI on http://localhost:8501. It calls the API over the Compose network.
+  ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    environment:
+      RAG_API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 
 import httpx
+from sqlalchemy import Engine, text
 
 from app.core.config import settings
 from app.rag.chain import ABSTAIN_MESSAGE
@@ -108,3 +109,59 @@ async def test_uploaded_filename_cannot_escape_the_upload_folder(
     assert len(stored) == 1
     assert stored[0].resolve().parent == upload_dir / str(tenant)
     assert not list(upload_dir.parent.glob("*escape.txt"))
+
+
+async def test_document_list_is_scoped_to_the_tenant_and_newest_first(
+    client: httpx.AsyncClient,
+) -> None:
+    owner = await _login(client, uuid.uuid4())
+    other = await _login(client, uuid.uuid4())
+    first = await _upload(client, owner, name="first.txt")
+    second = await _upload(client, owner, name="second.txt")
+    await _upload(client, other, name="not-mine.txt")
+
+    response = await client.get("/api/v1/documents", headers=owner)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 2
+    assert [d["id"] for d in body["items"]] == [second["id"], first["id"]]
+    assert {d["filename"] for d in body["items"]} == {"first.txt", "second.txt"}
+    assert all(d["status"] == "ready" and d["created_at"] for d in body["items"])
+
+
+async def test_document_list_pages_and_filters_by_status(
+    client: httpx.AsyncClient, sync_engine: Engine
+) -> None:
+    tenant = uuid.uuid4()
+    headers = await _login(client, tenant)
+    uploaded = [await _upload(client, headers, name=f"doc-{i}.txt") for i in range(3)]
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE documents SET status = 'failed' WHERE id = :id"),
+            {"id": uploaded[0]["id"]},
+        )
+
+    page = (await client.get("/api/v1/documents?limit=2&offset=1", headers=headers)).json()
+    failed = (await client.get("/api/v1/documents?status=failed", headers=headers)).json()
+
+    assert page["total"] == 3
+    assert (page["limit"], page["offset"]) == (2, 1)
+    assert [d["filename"] for d in page["items"]] == ["doc-1.txt", "doc-0.txt"]
+    assert failed["total"] == 1
+    assert [d["id"] for d in failed["items"]] == [uploaded[0]["id"]]
+
+
+async def test_viewer_can_list_but_bad_paging_is_rejected(client: httpx.AsyncClient) -> None:
+    viewer = await _login(client, uuid.uuid4(), role="viewer")
+
+    listed = await client.get("/api/v1/documents", headers=viewer)
+    too_many = await client.get("/api/v1/documents?limit=101", headers=viewer)
+    bad_status = await client.get("/api/v1/documents?status=deleted", headers=viewer)
+    anonymous = await client.get("/api/v1/documents")
+
+    assert listed.status_code == 200
+    assert listed.json() == {"items": [], "total": 0, "limit": 50, "offset": 0}
+    assert too_many.status_code == 422
+    assert bad_status.status_code == 422
+    assert anonymous.status_code == 401
