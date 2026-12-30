@@ -7,12 +7,15 @@ from fastapi import FastAPI
 from app.api.routes import chat, documents, health
 from app.core.config import settings
 from app.core.request_id import RequestIdMiddleware
+from app.core.tracing import flush as flush_traces
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Application lifespan hooks."""
     yield
+    # Send any queued LangSmith runs before the process exits.
+    flush_traces()
 
 
 app = FastAPI(
