@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -98,6 +98,31 @@ class DocumentService:
             Document.tenant_id == tenant_id,
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def list_for_tenant(
+        self,
+        tenant_id: UUID,
+        *,
+        status: DocumentStatus | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[Document], int]:
+        """Return one page of the tenant's documents, newest first, and the total count."""
+        conditions = [Document.tenant_id == tenant_id]
+        if status is not None:
+            conditions.append(Document.status == status)
+
+        total = await self.db.scalar(select(func.count()).select_from(Document).where(*conditions))
+        stmt = (
+            select(Document)
+            .where(*conditions)
+            # id breaks ties so pages stay stable when rows share a timestamp.
+            .order_by(Document.created_at.desc(), Document.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        documents = list((await self.db.scalars(stmt)).all())
+        return documents, total or 0
 
 
 def _write_file(path: Path, content: bytes) -> None:

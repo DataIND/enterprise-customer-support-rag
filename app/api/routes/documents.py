@@ -3,12 +3,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import CurrentUser, Role, get_current_user, require_roles
+from app.db.models import DocumentStatus
 from app.db.session import get_db
-from app.schemas import DocumentResponse
+from app.schemas import DocumentListResponse, DocumentResponse
 from app.services.documents import DocumentService
 
 router = APIRouter()
@@ -39,6 +40,27 @@ async def upload_document(
             detail=str(exc),
         ) from exc
     return DocumentResponse.model_validate(document)
+
+
+@router.get("", response_model=DocumentListResponse)
+async def list_documents(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    status_filter: Annotated[DocumentStatus | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DocumentListResponse:
+    """List the caller's tenant documents, newest first."""
+    service = DocumentService(db)
+    documents, total = await service.list_for_tenant(
+        user.tenant_id, status=status_filter, limit=limit, offset=offset
+    )
+    return DocumentListResponse(
+        items=[DocumentResponse.model_validate(d) for d in documents],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)

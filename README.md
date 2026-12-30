@@ -21,7 +21,9 @@ A LangChain chain embeds the question, retrieves chunks for the caller’s tenan
 - **Local LLM:** Ollama serves `qwen3:4b` for chat and `nomic-embed-text` (768 dimensions) for embeddings.
 - **Tracing:** LangSmith records chat and ingestion runs with tenant, retrieval scores, and whether the chain abstained.
 - **Evaluation:** Ragas scores faithfulness, answer relevancy, context precision, and abstain accuracy on `eval/golden.json`.
-- **Model UI:** Open WebUI talks to Ollama only. It does not call `POST /api/v1/chat`.
+- **Demo UI:** A Streamlit app signs in as a tenant and role, asks questions with cited sources and latency, and uploads and lists documents. It is a client of the same API, so RBAC and tenant isolation apply to it.
+- **Demo data:** `make seed` loads two fictional tenants through the API, so tenant isolation can be shown live.
+- **Model playground:** Open WebUI (optional `playground` profile) talks to Ollama only. It does not call `POST /api/v1/chat`.
 - **Containerization:** Docker and Docker Compose development environment.
 - **Automated testing:** Pytest-based tests and CI workflow.
 - **Operational documentation:** Architecture, threat model, runbook, and RAG evaluation guidance.
@@ -44,7 +46,8 @@ A LangChain chain embeds the question, retrieves chunks for the caller’s tenan
 | PDF parsing | Docling |
 | Tracing | LangSmith |
 | Evaluation | Ragas |
-| Model UI | Open WebUI |
+| Demo UI | Streamlit |
+| Model playground | Open WebUI (optional) |
 | Authentication | JWT reference implementation |
 | Containers | Docker, Docker Compose |
 | Testing | Pytest |
@@ -124,6 +127,14 @@ enterprise-customer-support-rag/
 │   ├── rag/              # pgvector search, LangChain retriever and chain, Ollama models
 │   ├── services/         # Runs the chain for a tenant; document upload workflow
 │   └── tasks/            # Background ingestion
+├── ui/
+│   ├── streamlit_app.py  # Streamlit demo UI
+│   ├── client.py         # Typed HTTP client for the API (UI and seed script)
+│   ├── demo.py           # Demo tenant IDs and sample questions
+│   └── Dockerfile        # Small UI image (Streamlit + httpx only)
+├── scripts/
+│   └── seed_demo.py      # Loads knowledge/demo/ through the API
+├── knowledge/demo/       # Fictional support documents for two demo tenants
 ├── eval/
 │   ├── golden.json       # Fixed questions, expected answers, and abstain flags
 │   └── run_ragas.py      # Offline Ragas runner
@@ -132,6 +143,7 @@ enterprise-customer-support-rag/
 │   ├── architecture.md
 │   ├── threat-model.md
 │   ├── runbook.md
+│   ├── roadmap.md
 │   └── rag-evaluation.md
 ├── tests/                # Automated tests
 ├── .github/workflows/    # CI configuration
@@ -171,15 +183,21 @@ cp .env.example .env
 
 The defaults use local Ollama models: `qwen3:4b` for chat and `nomic-embed-text` for embeddings (768 dimensions). Application defaults, `.env.example`, and the Compose model pull all use those names. Change `LLM_MODEL`, `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS` together if you choose different models. Use a strong JWT secret and never commit real credentials.
 
-### 3. Start the services
+### 3. Start the services and load the demo
 
 ```bash
-docker compose up --build
+make demo
 ```
+
+`make demo` runs `docker compose up --build -d`, then `make seed`, which waits for the API, uploads the demo documents to two tenants, and waits until they are ingested. Without `make`, run `docker compose up --build -d` and then `python -m scripts.seed_demo`.
 
 On startup, Compose pulls `LLM_MODEL` and `EMBEDDING_MODEL` from `.env` into the Ollama service before the API and worker start. The first run downloads the models and can take several minutes. Later runs reuse the `ollama` volume. If you change either model name, Compose runs the pull again.
 
-Open WebUI is available at `http://localhost:3000`; the API is at `http://localhost:8000`.
+| Service | URL |
+|---|---|
+| Streamlit UI | `http://localhost:8501` |
+| API and Swagger UI | `http://localhost:8000/docs` |
+| Open WebUI (optional, `make playground`) | `http://localhost:3000` |
 
 Check the Compose configuration and required environment variables before starting the application.
 
@@ -202,6 +220,27 @@ When the application is running locally, the API documentation is available at:
 - Health endpoint: `http://localhost:8000/health`
 
 The chat routes are under `/api/v1/chat`; inspect Swagger UI for request schemas and authentication requirements. Open WebUI (`http://localhost:3000`) is a separate Ollama interface and does not call these RAG routes.
+
+## Demo
+
+Open `http://localhost:8501`, pick a tenant and role in the sidebar, and sign in.
+
+| Demo tenant | Documents | Try asking |
+|---|---|---|
+| Acme Cloud (SaaS) | Billing and refunds, account security, API limits and SLA | "How long do refunds take after I cancel?" |
+| Globex Retail (e-commerce) | Returns, shipping and tracking, warranty | "How many days do I have to return an item?" |
+
+Things to try:
+
+- **Citations:** every answer lists its source files with similarity scores and excerpts, plus the round-trip time.
+- **Abstaining:** ask Acme "Do you ship physical products to Canada?". Nothing in Acme's documents covers it, so the answer abstains and the model is not called.
+- **Tenant isolation:** sign in as Globex and ask "What is the API rate limit on the Pro plan?". That answer exists only in Acme's documents, so Globex gets an abstain.
+- **Roles:** `agent` and `admin` can upload; `viewer` can ask and see the document list but not upload. The API enforces this; the UI only hides the upload form.
+- **Ingestion:** upload a `.txt`, `.md` or `.pdf` in the Documents tab and watch it move from `pending` to `ready`; the table refreshes itself while anything is in progress.
+
+If every answer abstains with real Ollama models, see the runbook: the default threshold of 0.7 may be too strict for `nomic-embed-text`. Phase 5 tunes it from evaluation data.
+
+The UI calls the API from the Streamlit server process with the user's JWT, so the token never reaches the browser. It does not import the `app` package or touch the database.
 
 ## Typical RAG Workflow
 
@@ -226,6 +265,7 @@ The local API workflow uses these routes:
 |---|---|---|
 | Authentication | `POST /api/v1/chat/token` | Obtain a development token |
 | Document upload | `POST /api/v1/documents` | Add knowledge-base content |
+| List documents | `GET /api/v1/documents?status=&limit=&offset=` | The tenant's documents, newest first |
 | Ingestion status | `GET /api/v1/documents/{document_id}` | Track document processing |
 | Ask a question | `POST /api/v1/chat` | Retrieve context and generate an answer |
 | Health check | `GET /health` | Check application health |
@@ -244,7 +284,7 @@ Typical configuration categories include:
 - `OLLAMA_BASE_URL` (Ollama's native API, without `/v1`), `qwen3:4b` with thinking turned off, `nomic-embed-text`, model temperature, and request timeout
 - Chunk size and chunk overlap, counted in tokens
 - Retrieval top-k and similarity threshold
-- JWT settings
+- JWT settings, and `AUTH_DEV_TOKEN_ENABLED` for the development token route the demo UI uses (set it to `false` outside local development)
 - LangSmith tracing: `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`, `LANGSMITH_ENDPOINT` (see [Tracing](#tracing))
 
 Upgrading from an older `.env`: `LLM_PROVIDER_BASE_URL` and `LLM_API_KEY` are no longer read. Replace them with `OLLAMA_BASE_URL=http://ollama:11434`. Compose already points the API and worker at the `ollama` service when the variable is missing.
@@ -292,6 +332,9 @@ Integration tests read `TEST_DATABASE_URL`. They create the database if it is mi
 - tenant isolation in the search query and through the API
 - the full flow: token, upload, ingestion, answer with sources, and abstain without calling the model
 - re-ingestion replacing chunks, empty documents failing, and upload filenames that try to leave the upload folder
+- the document list: tenant scoping, newest-first paging, status filter, and validation
+
+The Streamlit UI is tested with Streamlit's `AppTest` against a fake API client (sign-in, answers with sources, abstain, roles, document table), and its HTTP client against a mock transport. The seed script is tested against an in-memory fake of the documents API.
 
 CI runs lint, type checks and all tests against a `pgvector/pgvector:pg16` service. Do not use production credentials or production customer data in tests.
 
@@ -310,7 +353,7 @@ Security controls to implement and verify before production deployment include:
 - Enforce tenant isolation for every document, chunk, and retrieval query.
 - Validate uploaded file types, file sizes, and content.
 - Keep secrets in a secret manager or secure deployment environment.
-- Use a managed identity provider or validated JWT/JWKS configuration in production.
+- Use a managed identity provider or validated JWT/JWKS configuration in production, and set `AUTH_DEV_TOKEN_ENABLED=false` so the development token route is off.
 - Apply rate limits, request timeouts, and resource limits.
 - Protect against prompt injection and malicious instructions in retrieved documents.
 - Treat retrieved document content as untrusted input.
@@ -341,12 +384,16 @@ Before deploying to real customers, validate:
 
 Review `docs/` for the architecture, threat model, operational runbook, and RAG evaluation guidance.
 
+## Roadmap
+
+See [`docs/roadmap.md`](docs/roadmap.md) for the phase plan: evaluation with a CI gate, hybrid retrieval and reranking measured against it, observability and guardrails, then streaming.
+
 ## Future Enhancements
 
 - Hybrid retrieval combining vector and keyword search
 - Reranking with a dedicated reranker
 - Document versioning and incremental re-indexing
-- Streaming responses
+- Streaming responses in the API and the Streamlit UI
 - Conversation history with tenant-aware access control
 - Human handoff to a support agent
 - Feedback collection and answer-quality analytics

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "change-me-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    # POST /api/v1/chat/token issues a token for any tenant and role. It exists for local
+    # development and the demo UI; turn it off wherever a real identity provider issues tokens.
+    AUTH_DEV_TOKEN_ENABLED: bool = True
 
     # Ollama's native API, used by ChatOllama and OllamaEmbeddings (no /v1 suffix).
     # These names match .env.example. Compose pulls both models on startup and

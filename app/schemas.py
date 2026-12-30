@@ -1,5 +1,6 @@
 """Pydantic request/response schemas."""
 
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -34,6 +35,17 @@ class DocumentResponse(BaseModel):
     status: str
     tenant_id: UUID
     error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DocumentListResponse(BaseModel):
+    """One page of the caller's documents, newest first."""
+
+    items: list[DocumentResponse]
+    total: int
+    limit: int
+    offset: int
 
 
 class ChatRequest(BaseModel):

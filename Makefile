@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down logs db test test-integration cov lint format typecheck check seed eval demo clean
+.PHONY: help install up down logs db test test-integration cov lint format typecheck check seed ui playground eval demo clean
 
 COMPOSE ?= docker compose
 # Integration tests reset this database; its name must contain "test".
@@ -8,8 +8,8 @@ TEST_DATABASE_URL ?= postgresql+psycopg://postgres:postgres@localhost:5432/rag_t
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
-install: ## Install the project with dev tools and git hooks
-	pip install -e ".[dev]"
+install: ## Install the project with dev tools, the UI and git hooks
+	pip install -e ".[dev]" -r ui/requirements.txt
 	pre-commit install
 
 up: ## Build and start the full stack
@@ -18,8 +18,8 @@ up: ## Build and start the full stack
 down: ## Stop the stack
 	$(COMPOSE) down
 
-logs: ## Follow API and worker logs
-	$(COMPOSE) logs -f api worker
+logs: ## Follow API, worker and UI logs
+	$(COMPOSE) logs -f api worker ui
 
 db: ## Start only PostgreSQL (for integration tests)
 	$(COMPOSE) up -d --wait db
@@ -46,15 +46,20 @@ typecheck: ## Run mypy
 
 check: lint typecheck test-integration ## Run lint, type checks and all tests
 
-seed: ## Load demo tenants and documents (added in Phase 4)
-	@test -f scripts/seed_demo.py || { echo "scripts/seed_demo.py is not added yet (Phase 4)."; exit 1; }
-	python scripts/seed_demo.py
+seed: ## Upload the demo documents to the demo tenants and wait for ingestion
+	python -m scripts.seed_demo
+
+ui: ## Run the Streamlit UI locally against the API on localhost:8000
+	python -m streamlit run ui/streamlit_app.py
+
+playground: ## Also start Open WebUI (chat with the raw models, no RAG) on :3000
+	$(COMPOSE) --profile playground up -d open-webui
 
 eval: ## Run the Ragas evaluation (added in Phase 5)
 	@test -f eval/run_ragas.py || { echo "eval/run_ragas.py is not added yet (Phase 5)."; exit 1; }
 	python -m eval.run_ragas
 
-demo: up seed ## Start the stack and load demo data
+demo: up seed ## Start the stack, load demo data, then open http://localhost:8501
 
 clean: ## Remove caches and build files
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

@@ -27,6 +27,9 @@
 | Secret exposure in logs | Never log tokens, API keys, or full PII payloads |
 | Cost / DoS via LLM calls | Rate limits, timeouts, quotas (production hardening) |
 | Weak JWT secret | Strong secret / managed IdP in production |
+| Anyone mints a token for any tenant through the development route `POST /api/v1/chat/token` | Set `AUTH_DEV_TOKEN_ENABLED=false` outside local development; tokens then come only from an identity provider |
+| JWT exposed in the browser | The Streamlit UI calls the API from its server process and keeps the token in server-side session state; the browser never receives it |
+| Demo UI exposed publicly | The UI has no login of its own beyond the development token route; keep it on localhost or behind an authenticating proxy |
 
 ## Out of scope (starter)
 
