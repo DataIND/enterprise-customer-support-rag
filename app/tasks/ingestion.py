@@ -2,10 +2,13 @@
 
 import os
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
+from langsmith import traceable
 from sqlalchemy import delete
 
+from app.core.tracing import trace_scope
 from app.db.models import Document, DocumentChunk, DocumentStatus
 from app.db.session import SessionLocal
 from app.rag.chunking import chunk_text, count_tokens
@@ -42,6 +45,23 @@ def _read_text(path: Path) -> str:
     raise ValueError(f"Unsupported file type for ingestion: {suffix}")
 
 
+def _embed_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    # Counts only: document text stays out of the trace.
+    return {"chunk_count": len(inputs["chunks"])}
+
+
+def _embed_outputs(vectors: list[list[float]]) -> dict[str, Any]:
+    # Counts only: hundreds of floats per chunk would bloat the trace.
+    return {"vector_count": len(vectors), "dimensions": len(vectors[0]) if vectors else 0}
+
+
+@traceable(
+    name="embed_document_chunks",
+    run_type="embedding",
+    tags=["ingestion"],
+    process_inputs=_embed_inputs,
+    process_outputs=_embed_outputs,
+)
 def _embed_chunks(chunks: list[str]) -> list[list[float]]:
     return get_embeddings().embed_documents(chunks)
 
@@ -67,7 +87,14 @@ def ingest_document(self, document_id: str) -> dict:
             db.commit()
             return {"status": "failed", "reason": "empty"}
 
-        embeddings = _embed_chunks(chunks)
+        with trace_scope(
+            metadata={
+                "document_id": document_id,
+                "tenant_id": str(document.tenant_id),
+                "chunk_count": len(chunks),
+            }
+        ):
+            embeddings = _embed_chunks(chunks)
 
         # Replace prior chunks for idempotent re-ingestion.
         db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))

@@ -245,11 +245,30 @@ Typical configuration categories include:
 - Chunk size and chunk overlap, counted in tokens
 - Retrieval top-k and similarity threshold
 - JWT settings
-- `LANGSMITH_API_KEY` and the LangSmith project. Keep the key out of git and keep the project private, because traces include retrieved excerpts.
+- LangSmith tracing: `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`, `LANGSMITH_ENDPOINT` (see [Tracing](#tracing))
 
 Upgrading from an older `.env`: `LLM_PROVIDER_BASE_URL` and `LLM_API_KEY` are no longer read. Replace them with `OLLAMA_BASE_URL=http://ollama:11434`. Compose already points the API and worker at the `ollama` service when the variable is missing.
 
 Embedding output dimensions must match `EMBEDDING_DIMENSIONS` and the pgvector column. `nomic-embed-text` uses 768 dimensions. Migration `002_embedding_hnsw` adds a cosine HNSW index on `document_chunks.embedding`. Searches still filter by `tenant_id`. If an existing database was created with `vector(1536)`, that migration resizes the column to `vector(768)` and discards the old vectors; re-ingest those documents before search. Removing the local Postgres volume and starting clean is the other option.
+
+## Tracing
+
+LangSmith tracing is off by default. To turn it on, set these in `.env` and restart the API and worker:
+
+```bash
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=<your LangSmith API key>
+LANGSMITH_PROJECT=customer-support-rag
+```
+
+Tracing runs only when `LANGSMITH_TRACING` is true **and** a key is set; with no key it logs a warning and stays off. The application passes that decision to LangSmith explicitly, so a `LANGSMITH_TRACING=true` left in your shell cannot switch tracing on by itself.
+
+| Run | Records | Leaves out |
+|---|---|---|
+| `chat` (tags `chat`, `answered` or `abstained`) | Question, `tenant_id`, answer, source filenames and scores; metadata `abstained`, `retrieval_scores`, `top_score`, `source_count`. The chain's steps (`rag_answer`, retriever, prompt, `ChatOllama`) are nested under it. | The JWT, the database session |
+| `embed_document_chunks` (tag `ingestion`) | `document_id`, `tenant_id`, `chunk_count`, vector count and dimensions | The document's text and the vectors |
+
+Chat traces include the question and the retrieved excerpts, which may be customer data: keep the LangSmith project private and the key out of git. Queued runs are flushed when the API and Celery worker processes shut down. Tests always run with tracing off.
 
 ## Testing
 

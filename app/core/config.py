@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,6 +54,13 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "/tmp/rag_uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
     ALLOWED_UPLOAD_EXTENSIONS: str = ".txt,.md,.pdf"
+
+    # LangSmith tracing. Off unless LANGSMITH_TRACING is true and an API key is set.
+    # Traces include questions and retrieved excerpts: keep the project private.
+    LANGSMITH_TRACING: bool = False
+    LANGSMITH_API_KEY: SecretStr = SecretStr("")
+    LANGSMITH_PROJECT: str = "customer-support-rag"
+    LANGSMITH_ENDPOINT: str = "https://api.smith.langchain.com"
 
 
 @lru_cache
