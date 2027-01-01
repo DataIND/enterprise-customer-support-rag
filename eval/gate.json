@@ -1,0 +1,12 @@
+{
+  "description": "Retrieval quality floors checked in CI by `python -m eval.retrieval --gate`. Recorded with `--write-gate` from a real run; each floor sits just under the observed value. Re-record after an intended change to the model, chunking, threshold or golden set. Until floors are recorded, only tenant isolation is enforced.",
+  "top_k": 5,
+  "max_tenant_violations": 0,
+  "floors": {
+    "hit_at_1": null,
+    "mrr": null,
+    "answer_rate": null,
+    "abstain_accuracy": null
+  },
+  "recorded": null
+}

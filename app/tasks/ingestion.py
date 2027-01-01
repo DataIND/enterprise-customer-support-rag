@@ -7,6 +7,7 @@ from uuid import UUID
 
 from langsmith import traceable
 from sqlalchemy import delete
+from sqlalchemy.orm import Session
 
 from app.core.tracing import trace_scope
 from app.db.models import Document, DocumentChunk, DocumentStatus
@@ -66,6 +67,43 @@ def _embed_chunks(chunks: list[str]) -> list[list[float]]:
     return get_embeddings().embed_documents(chunks)
 
 
+def index_document(db: Session, document: Document) -> int:
+    """Parse, chunk and embed a document, and replace its chunks. Returns the chunk count.
+
+    Returns 0, and changes nothing, when the file has no extractable text. Does not
+    commit and does not change the document's status: the caller decides both. The
+    Celery task and the offline evaluation both index documents through this function.
+    """
+    text = _read_text(Path(document.storage_path))
+    chunks = chunk_text(text)
+    if not chunks:
+        return 0
+
+    with trace_scope(
+        metadata={
+            "document_id": str(document.id),
+            "tenant_id": str(document.tenant_id),
+            "chunk_count": len(chunks),
+        }
+    ):
+        embeddings = _embed_chunks(chunks)
+
+    # Replace prior chunks for idempotent re-ingestion.
+    db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))
+    for index, (content, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
+        db.add(
+            DocumentChunk(
+                tenant_id=document.tenant_id,
+                document_id=document.id,
+                chunk_index=index,
+                content=content,
+                embedding=embedding,
+                token_count=count_tokens(content),
+            )
+        )
+    return len(chunks)
+
+
 @celery_app.task(name="ingest_document", bind=True, max_retries=3)
 def ingest_document(self, document_id: str) -> dict:
     """Parse, chunk, embed, and persist a document within its tenant scope."""
@@ -79,44 +117,19 @@ def ingest_document(self, document_id: str) -> dict:
         document.error_message = None
         db.commit()
 
-        text = _read_text(Path(document.storage_path))
-        chunks = chunk_text(text)
-        if not chunks:
+        chunk_count = index_document(db, document)
+        if chunk_count == 0:
             document.status = DocumentStatus.FAILED
             document.error_message = "No extractable text"
             db.commit()
             return {"status": "failed", "reason": "empty"}
-
-        with trace_scope(
-            metadata={
-                "document_id": document_id,
-                "tenant_id": str(document.tenant_id),
-                "chunk_count": len(chunks),
-            }
-        ):
-            embeddings = _embed_chunks(chunks)
-
-        # Replace prior chunks for idempotent re-ingestion.
-        db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document.id))
-
-        for index, (content, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
-            db.add(
-                DocumentChunk(
-                    tenant_id=document.tenant_id,
-                    document_id=document.id,
-                    chunk_index=index,
-                    content=content,
-                    embedding=embedding,
-                    token_count=count_tokens(content),
-                )
-            )
 
         document.status = DocumentStatus.READY
         db.commit()
         return {
             "status": "ready",
             "document_id": document_id,
-            "chunks": len(chunks),
+            "chunks": chunk_count,
         }
     except Exception as exc:
         db.rollback()

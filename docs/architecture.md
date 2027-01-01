@@ -24,7 +24,7 @@ The LangChain retriever calls the application’s tenant-scoped SQL. The service
 | Streamlit UI | Demo client: sign in as a tenant and role, ask with citations, upload and list documents. Calls the API over HTTP |
 | Seed script | `scripts/seed_demo.py`: uploads `knowledge/demo/` to two demo tenants through the API and waits for ingestion |
 | Open WebUI | Optional model playground (`playground` Compose profile). Talks to Ollama directly, without retrieval or tenants |
-| Ragas | Offline scores for faithfulness, answer relevancy, context precision, and abstain accuracy |
+| Ragas | Offline answer scores: faithfulness, answer relevancy, context precision and context recall |
 
 ## Code layout
 
@@ -67,11 +67,11 @@ The chain takes `{"question": ...}` and returns `question`, `documents`, `answer
 
 ### Evaluation
 
-1. `eval/golden.json` lists questions, expected answers, expected filenames, and whether the system should abstain.
-2. `python -m eval.run_ragas` runs the same chain as the API.
-3. Ragas scores faithfulness, answer relevancy, and context precision on rows that should be answered.
-4. Rows marked `should_abstain` must come back with `abstained: true` and no sources.
-5. Any chunk whose `tenant_id` is not the fixture tenant fails the run.
+1. `eval/golden.json` lists questions in three categories: answerable (with a reference answer, the expected file and a verbatim quote from it), cross-tenant and off-topic. The last two should abstain.
+2. Both evaluations reset a database whose name must contain `eval` and index `knowledge/demo/` with `index_document`, the function the Celery task calls.
+3. `python -m eval.retrieval` runs `TenantRetriever` with the threshold off, then scores ranking (hit@1, MRR) and the answer/abstain decision at any threshold. It needs no chat model, so CI runs it against `eval/gate.json`.
+4. `python -m eval.run_ragas` runs `RAGService`, as the chat endpoint does, then has an LLM judge score faithfulness, answer relevancy, context precision and context recall on answered rows. The judge reads whole chunks, not the 280-character excerpts the API returns.
+5. Any retrieved or cited chunk whose `tenant_id` is not the question's tenant fails both runs.
 
 ## Tenant isolation
 

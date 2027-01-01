@@ -1,12 +1,12 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down logs db test test-integration cov lint format typecheck check seed ui playground eval demo clean
+.PHONY: help install up down logs db test test-integration cov lint format typecheck check seed ui playground eval eval-retrieval eval-gate eval-record-gate demo clean
 
 COMPOSE ?= docker compose
 # Integration tests reset this database; its name must contain "test".
 TEST_DATABASE_URL ?= postgresql+psycopg://postgres:postgres@localhost:5432/rag_test
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install the project with dev tools, the UI and git hooks
 	pip install -e ".[dev]" -r ui/requirements.txt
@@ -55,8 +55,16 @@ ui: ## Run the Streamlit UI locally against the API on localhost:8000
 playground: ## Also start Open WebUI (chat with the raw models, no RAG) on :3000
 	$(COMPOSE) --profile playground up -d open-webui
 
-eval: ## Run the Ragas evaluation (added in Phase 5)
-	@test -f eval/run_ragas.py || { echo "eval/run_ragas.py is not added yet (Phase 5)."; exit 1; }
+eval-retrieval: ## Score retrieval and the abstain threshold on the golden set (no LLM)
+	python -m eval.retrieval
+
+eval-gate: ## Retrieval evaluation that fails below the floors in eval/gate.json (as in CI)
+	python -m eval.retrieval --gate eval/gate.json
+
+eval-record-gate: ## Record eval/gate.json floors from a run; commit it after a reviewed change
+	python -m eval.retrieval --write-gate eval/gate.json
+
+eval: ## Run the full chain on the golden set and score answers with Ragas
 	python -m eval.run_ragas
 
 demo: up seed ## Start the stack, load demo data, then open http://localhost:8501

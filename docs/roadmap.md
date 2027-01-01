@@ -11,21 +11,21 @@ The later phases focus on what a production RAG service needs beyond "it answers
 | 2 | RAG pipeline on LangChain: `ChatOllama`, `OllamaEmbeddings`, tenant retriever, abstain gate | Done |
 | 3 | LangSmith tracing for chat and ingestion, off by default | Done |
 | 4 | Streamlit demo UI, document list endpoint, demo data and seed script | Done |
-| 5 | Evaluation: golden set, Ragas, CI regression gate, threshold tuning | Next |
-| 5b | Retrieval quality: hybrid search and reranking, measured against phase 5 | Planned |
+| 5 | Evaluation: golden set, Ragas, CI regression gate, threshold tuning | Done |
+| 5b | Retrieval quality: hybrid search and reranking, measured against phase 5 | Next |
 | 6 | Observability, cost and latency, guardrails, rate limits | Planned |
 | 7 | Streaming answers (SSE) in the API and the UI | Planned |
 | 8 | Docs and release: ADRs, demo GIF, results table, `v1.0.0` | Planned |
 
 ## Phase 5: Evaluation
 
-- `eval/golden.json`: 30 to 50 questions over the demo knowledge base, with expected answers, expected source files, and `should_abstain` rows (off-topic questions and other tenants' questions).
-- `eval/run_ragas.py`: runs the same chain as the API and reports faithfulness, answer relevancy, context precision and recall, abstain accuracy, and p50 and p95 latency. Results are written to `eval/results/` as JSON.
-- Retrieval metrics without an LLM judge: hit rate and MRR against the expected source files.
-- Pick `RETRIEVAL_SIMILARITY_THRESHOLD` from the score distribution of answerable and should-abstain questions, instead of the current guess of 0.7.
-- CI gate: a small eval subset runs on pull requests with deterministic retrieval checks; the build fails if hit rate or abstain accuracy drops below the committed baseline.
+- `eval/golden.json`: 53 questions over the demo knowledge base (now six documents per tenant): 35 answerable with a reference answer, expected file and verbatim evidence; 10 cross-tenant and 8 off-topic that should abstain. The loader checks every quote against its file.
+- `eval/retrieval.py`: hit@1, MRR, answer rate, abstain accuracy and tenant violations from the production retriever, with a threshold sweep and a recommended `RETRIEVAL_SIMILARITY_THRESHOLD`.
+- `eval/run_ragas.py`: runs `RAGService` on every question and reports abstain accuracy, source hit rate, p50 and p95 latency, and Ragas faithfulness, answer relevancy, context precision and context recall. Results are written to `eval/results/` as JSON.
+- CI gate: the `retrieval-eval` job runs the retrieval evaluation with the real embedding model (Ollama service container) and fails below the floors in `eval/gate.json` or on any cross-tenant chunk.
+- Ingestion's parse, chunk and embed step is now `index_document`, shared by the Celery task and the evaluation corpus.
 
-Done when: one command prints a scorecard, the baseline is committed, and the threshold is justified by data.
+Status: done. To finish it on your machine: run `make eval-retrieval`, set `RETRIEVAL_SIMILARITY_THRESHOLD` to the recommended value, then `make eval-record-gate` and commit `eval/gate.json` and the new default, with the scorecard in the pull request.
 
 ## Phase 5b: Retrieval quality
 

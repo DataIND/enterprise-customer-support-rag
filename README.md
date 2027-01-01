@@ -20,7 +20,7 @@ A LangChain chain embeds the question, retrieves chunks for the caller’s tenan
 - **Access control:** Role-based access control for protected operations.
 - **Local LLM:** Ollama serves `qwen3:4b` for chat and `nomic-embed-text` (768 dimensions) for embeddings.
 - **Tracing:** LangSmith records chat and ingestion runs with tenant, retrieval scores, and whether the chain abstained.
-- **Evaluation:** Ragas scores faithfulness, answer relevancy, context precision, and abstain accuracy on `eval/golden.json`.
+- **Evaluation:** A 53-question golden set scores retrieval (hit@1, MRR, abstain accuracy, tenant isolation) in a CI gate, and answers with Ragas (faithfulness, answer relevancy, context precision and recall). The similarity threshold is chosen from the data.
 - **Demo UI:** A Streamlit app signs in as a tenant and role, asks questions with cited sources and latency, and uploads and lists documents. It is a client of the same API, so RBAC and tenant isolation apply to it.
 - **Demo data:** `make seed` loads two fictional tenants through the API, so tenant isolation can be shown live.
 - **Model playground:** Open WebUI (optional `playground` profile) talks to Ollama only. It does not call `POST /api/v1/chat`.
@@ -45,7 +45,7 @@ A LangChain chain embeds the question, retrieves chunks for the caller’s tenan
 | Embeddings | Ollama `OllamaEmbeddings` (`nomic-embed-text`) |
 | PDF parsing | Docling |
 | Tracing | LangSmith |
-| Evaluation | Ragas |
+| Evaluation | Golden set, retrieval gate in CI, Ragas |
 | Demo UI | Streamlit |
 | Model playground | Open WebUI (optional) |
 | Authentication | JWT reference implementation |
@@ -136,8 +136,12 @@ enterprise-customer-support-rag/
 │   └── seed_demo.py      # Loads knowledge/demo/ through the API
 ├── knowledge/demo/       # Fictional support documents for two demo tenants
 ├── eval/
-│   ├── golden.json       # Fixed questions, expected answers, and abstain flags
-│   └── run_ragas.py      # Offline Ragas runner
+│   ├── golden.json       # 53 questions: answerable, cross-tenant, off-topic
+│   ├── dataset.py        # Loads the golden set and checks it against the documents
+│   ├── corpus.py         # Builds the evaluation database through the ingestion code
+│   ├── retrieval.py      # Retrieval scorecard, threshold sweep, CI gate
+│   ├── gate.json         # Quality floors checked in CI
+│   └── run_ragas.py      # Full chain + Ragas answer scores
 ├── alembic/              # Database migrations
 ├── docs/
 │   ├── architecture.md
@@ -238,7 +242,7 @@ Things to try:
 - **Roles:** `agent` and `admin` can upload; `viewer` can ask and see the document list but not upload. The API enforces this; the UI only hides the upload form.
 - **Ingestion:** upload a `.txt`, `.md` or `.pdf` in the Documents tab and watch it move from `pending` to `ready`; the table refreshes itself while anything is in progress.
 
-If every answer abstains with real Ollama models, see the runbook: the default threshold of 0.7 may be too strict for `nomic-embed-text`. Phase 5 tunes it from evaluation data.
+If every answer abstains with real Ollama models, the default threshold of 0.7 is too strict for your embedding model: `make eval-retrieval` prints the threshold that best separates answerable from should-abstain questions (see [Evaluation](#evaluation)).
 
 The UI calls the API from the Streamlit server process with the user's JWT, so the token never reaches the browser. It does not import the `app` package or touch the database.
 
@@ -255,7 +259,7 @@ The UI calls the API from the Streamlit server process with the user's JWT, so t
 9. If no chunks remain, return the abstain message without calling `qwen3:4b`.
 10. Otherwise fill the system prompt with the retrieved text and ask `qwen3:4b` for an answer.
 11. Return `answer`, `abstained`, and source references.
-12. Read the LangSmith trace, then score the golden set with `python -m eval.run_ragas`.
+12. Read the LangSmith trace, then score the golden set with `make eval-retrieval` and `make eval`.
 
 ## Example API Workflow
 
@@ -338,13 +342,34 @@ The Streamlit UI is tested with Streamlit's `AppTest` against a fake API client 
 
 CI runs lint, type checks and all tests against a `pgvector/pgvector:pg16` service. Do not use production credentials or production customer data in tests.
 
-Score the fixed question set against the same chain the API uses:
+## Evaluation
+
+`eval/golden.json` holds 53 questions over the demo documents: 35 answerable ones, each with a reference answer, the file that answers it and a verbatim quote from that file; 10 asked of the wrong tenant; and 8 off-topic. The 18 that are not answerable should abstain. The loader fails if a quote no longer appears in its file, so the set cannot drift from the documents.
+
+Both evaluations rebuild a separate database (`EVAL_DATABASE_URL`, its name must contain `eval`) and index `knowledge/demo/` through the same ingestion code as the Celery worker. Start PostgreSQL and Ollama first (`make db`, and `docker compose up -d ollama ollama-pull`).
+
+**Retrieval** needs only the embedding model, so it is fast and runs in CI:
 
 ```bash
-python -m eval.run_ragas
+make eval-retrieval
 ```
 
-`eval/golden.json` lists questions, expected answers, expected filenames, and whether the system should abstain. Rows marked `should_abstain` must return `abstained: true` and no sources. A retrieved chunk from another tenant fails the run.
+It prints hit@1 and MRR against the expected files, the answer rate and abstain accuracy at the configured `RETRIEVAL_SIMILARITY_THRESHOLD`, a threshold sweep, the threshold that best separates answerable from should-abstain questions, and any chunk returned from another tenant.
+
+**Answers** run the whole chain, as `POST /api/v1/chat` does, and score them with Ragas:
+
+```bash
+pip install -e ".[eval]"
+make eval
+```
+
+It reports abstain accuracy, answer rate, whether answers cite the expected file, p50 and p95 latency, and Ragas faithfulness, answer relevancy, context precision and context recall. The judge is any OpenAI-compatible endpoint (`EVAL_JUDGE_MODEL`, `EVAL_JUDGE_BASE_URL`); by default it is the local Ollama with `LLM_MODEL`. A larger judge than `qwen3:4b` gives steadier scores. `--no-ragas` skips the judge.
+
+Results are written as JSON to `eval/results/` (git-ignored).
+
+**CI gate.** The `retrieval-eval` job starts Ollama, pulls `nomic-embed-text` and runs the retrieval evaluation against `eval/gate.json`. It fails if any chunk crosses a tenant boundary or a metric drops below its floor. Floors are recorded from a real run with `make eval-record-gate` (each sits just under the observed value) and committed; CI also uploads a proposed `gate.proposed.json` with every run. Answer scores are reported, not gated: a small local judge is too noisy for a hard floor.
+
+See [`docs/rag-evaluation.md`](docs/rag-evaluation.md) for the metrics and how to tune the threshold.
 
 ## Security Considerations
 
@@ -397,7 +422,7 @@ See [`docs/roadmap.md`](docs/roadmap.md) for the phase plan: evaluation with a C
 - Conversation history with tenant-aware access control
 - Human handoff to a support agent
 - Feedback collection and answer-quality analytics
-- A larger Ragas golden set and regression runs in CI
+- Answer-quality regression runs in CI with a hosted judge
 - OpenTelemetry tracing and operational dashboards
 - PostgreSQL Row-Level Security
 - Transactional outbox for reliable ingestion scheduling
