@@ -1,0 +1,563 @@
+{
+  "description": "Golden questions for the demo knowledge base in knowledge/demo. Answerable rows name the file that answers them and quote it verbatim in `evidence`; cross_tenant rows are answered only by the other tenant's files; off_topic rows by no file. Every row that is not answerable should abstain.",
+  "version": 1,
+  "rows": [
+    {
+      "id": "acme-refund-time",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How long do approved refunds take to reach my card?",
+      "reference": "Approved refunds are returned to the original payment method within 5 to 10 business days.",
+      "expected_sources": [
+        "billing-and-refunds.md"
+      ],
+      "evidence": "returned to the original payment method within 5 to 10 business days"
+    },
+    {
+      "id": "acme-monthly-partial-refund",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "Can I get a refund for the rest of the month if I cancel a monthly plan?",
+      "reference": "No. Monthly plans are not refunded for partial months; the plan stays active until the end of the billing period.",
+      "expected_sources": [
+        "billing-and-refunds.md"
+      ],
+      "evidence": "Monthly plans are not refunded for partial months"
+    },
+    {
+      "id": "acme-pro-price",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How much does the Pro plan cost?",
+      "reference": "Pro costs $49 per user per month, or $490 per user per year when paid annually.",
+      "expected_sources": [
+        "billing-and-refunds.md"
+      ],
+      "evidence": "costs $49 per user per month, or $490 per user per year"
+    },
+    {
+      "id": "acme-failed-payment",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "What happens if my card payment fails?",
+      "reference": "Acme Cloud retries the card three times over seven days. If all retries fail, the workspace becomes read-only until the balance is paid; no data is deleted.",
+      "expected_sources": [
+        "billing-and-refunds.md"
+      ],
+      "evidence": "retries the card three times over seven days"
+    },
+    {
+      "id": "acme-reset-link",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How long is the password reset link valid?",
+      "reference": "The reset link is valid for 30 minutes and can be used once.",
+      "expected_sources": [
+        "account-security.md"
+      ],
+      "evidence": "The reset link is valid for 30 minutes"
+    },
+    {
+      "id": "acme-lost-2fa",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "I lost my 2FA device and I have no backup codes. What should I do?",
+      "reference": "Ask a workspace admin to reset 2FA for your account from Admin, Members. If you are the only admin, contact support, which verifies your identity and resets 2FA within one business day.",
+      "expected_sources": [
+        "account-security.md"
+      ],
+      "evidence": "ask a workspace admin to reset 2FA for your account"
+    },
+    {
+      "id": "acme-sso-plan",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "Which plan includes SAML single sign-on?",
+      "reference": "SAML single sign-on is available on the Enterprise plan.",
+      "expected_sources": [
+        "account-security.md"
+      ],
+      "evidence": "is available on the Enterprise plan"
+    },
+    {
+      "id": "acme-pro-rate-limit",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "What is the API rate limit on the Pro plan?",
+      "reference": "The Pro plan allows 600 requests per minute with a burst of 100.",
+      "expected_sources": [
+        "api-limits-and-sla.md"
+      ],
+      "evidence": "Pro | 600 | 100"
+    },
+    {
+      "id": "acme-429",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "What does the API return when I go over the rate limit?",
+      "reference": "It returns HTTP 429 Too Many Requests with a Retry-After header saying how many seconds to wait.",
+      "expected_sources": [
+        "api-limits-and-sla.md"
+      ],
+      "evidence": "HTTP 429 Too Many Requests"
+    },
+    {
+      "id": "acme-enterprise-sla",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "What uptime does the Enterprise plan guarantee?",
+      "reference": "Enterprise has a 99.95% monthly uptime commitment, with service credits when it is missed.",
+      "expected_sources": [
+        "api-limits-and-sla.md"
+      ],
+      "evidence": "Enterprise: 99.95% monthly uptime"
+    },
+    {
+      "id": "acme-webhook-signature",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How do I check that a webhook request really came from Acme Cloud?",
+      "reference": "Verify the X-Acme-Signature header, an HMAC-SHA256 of the request body signed with your webhook secret.",
+      "expected_sources": [
+        "integrations-and-webhooks.md"
+      ],
+      "evidence": "an HMAC-SHA256 of the request body"
+    },
+    {
+      "id": "acme-webhook-retries",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How long are failed webhook deliveries retried?",
+      "reference": "Failed deliveries are retried with exponential backoff for up to 24 hours; after 50 consecutive failures the webhook is disabled.",
+      "expected_sources": [
+        "integrations-and-webhooks.md"
+      ],
+      "evidence": "retried with exponential backoff for up to 24 hours"
+    },
+    {
+      "id": "acme-export-link",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How long can I use the data export download link?",
+      "reference": "The export download link stays valid for 7 days.",
+      "expected_sources": [
+        "data-export-and-retention.md"
+      ],
+      "evidence": "stays valid for 7 days"
+    },
+    {
+      "id": "acme-retention",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How long do you keep our data after we cancel?",
+      "reference": "The workspace keeps its data read-only for 30 days, then it is permanently deleted. Backups are removed within a further 35 days.",
+      "expected_sources": [
+        "data-export-and-retention.md"
+      ],
+      "evidence": "keeps its data in read-only mode for 30 days"
+    },
+    {
+      "id": "acme-region-change",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "Can we move our workspace from the US region to the EU region?",
+      "reference": "No. The data region is chosen when the workspace is created and cannot be changed later.",
+      "expected_sources": [
+        "data-export-and-retention.md"
+      ],
+      "evidence": "cannot be changed later"
+    },
+    {
+      "id": "acme-invite-expiry",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "How long does a team invitation stay valid?",
+      "reference": "Invitations expire after 7 days and can be resent.",
+      "expected_sources": [
+        "team-management.md"
+      ],
+      "evidence": "Invitations expire after 7 days"
+    },
+    {
+      "id": "acme-guests-paid",
+      "tenant": "acme-cloud",
+      "category": "answerable",
+      "question": "Do guests count as paid users?",
+      "reference": "No. Guests are free and do not count as paid users.",
+      "expected_sources": [
+        "team-management.md"
+      ],
+      "evidence": "Guests are free and do not count as paid users"
+    },
+    {
+      "id": "globex-return-window",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "How many days do I have to return an item?",
+      "reference": "Most items can be returned within 30 days of delivery, unused and in their original packaging.",
+      "expected_sources": [
+        "returns-and-refunds.md"
+      ],
+      "evidence": "within 30 days of delivery"
+    },
+    {
+      "id": "globex-earbuds",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Can I return earbuds I have already opened?",
+      "reference": "No. Opened earbuds cannot be returned, for hygiene reasons.",
+      "expected_sources": [
+        "returns-and-refunds.md"
+      ],
+      "evidence": "Opened personal-care products and earbuds"
+    },
+    {
+      "id": "globex-return-shipping",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Is return shipping free?",
+      "reference": "Return shipping is free when the item arrived damaged, is defective or is not what you ordered. Otherwise a $6.95 return-shipping fee is deducted from the refund.",
+      "expected_sources": [
+        "returns-and-refunds.md"
+      ],
+      "evidence": "a $6.95 return-shipping fee is deducted from the refund"
+    },
+    {
+      "id": "globex-standard-shipping",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "How long does standard shipping take and how much does it cost?",
+      "reference": "Standard shipping takes 3 to 5 business days and costs $5.99, free on orders over $50.",
+      "expected_sources": [
+        "shipping-and-tracking.md"
+      ],
+      "evidence": "3 to 5 business days | $5.99, free on orders over $50"
+    },
+    {
+      "id": "globex-canada",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Do you ship to Canada?",
+      "reference": "Yes. Globex Retail ships to the United States and Canada; Canadian orders can take two extra business days and duties are included at checkout.",
+      "expected_sources": [
+        "shipping-and-tracking.md"
+      ],
+      "evidence": "ships to addresses in the United States and Canada"
+    },
+    {
+      "id": "globex-track",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "How can I track my order?",
+      "reference": "Use the tracking number and link in the shipping email, or follow the parcel from My orders, Track.",
+      "expected_sources": [
+        "shipping-and-tracking.md"
+      ],
+      "evidence": "follow every parcel from My orders → Track"
+    },
+    {
+      "id": "globex-missing-parcel",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "My parcel says delivered but I cannot find it. What can I do?",
+      "reference": "Contact support. Globex opens a claim with the carrier and sends a replacement or a refund within 5 business days of the claim.",
+      "expected_sources": [
+        "shipping-and-tracking.md"
+      ],
+      "evidence": "send a replacement or a refund within 5 business days of the claim"
+    },
+    {
+      "id": "globex-electronics-warranty",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "How long is the warranty on electronics?",
+      "reference": "Electronics have a 1-year warranty from delivery.",
+      "expected_sources": [
+        "warranty.md"
+      ],
+      "evidence": "Electronics and small appliances | 1 year from delivery"
+    },
+    {
+      "id": "globex-accidental-damage",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Does the warranty cover accidental damage?",
+      "reference": "The standard warranty does not cover accidental damage. Globex Care extended protection adds accidental damage from drops and spills.",
+      "expected_sources": [
+        "warranty.md"
+      ],
+      "evidence": "includes accidental damage from drops and spills"
+    },
+    {
+      "id": "globex-care-price",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "How much does Globex Care cost?",
+      "reference": "Globex Care costs 12% of the product price and must be bought within 30 days of delivery.",
+      "expected_sources": [
+        "warranty.md"
+      ],
+      "evidence": "costs 12% of the product price"
+    },
+    {
+      "id": "globex-instalments",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Can I pay for my order in instalments?",
+      "reference": "Orders over $200 can be paid in four interest-free instalments with Klarna.",
+      "expected_sources": [
+        "payments-and-promotions.md"
+      ],
+      "evidence": "four interest-free instalments with Klarna"
+    },
+    {
+      "id": "globex-card-charged",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "When is my card charged?",
+      "reference": "Your card is charged when the order ships, not when you place it.",
+      "expected_sources": [
+        "payments-and-promotions.md"
+      ],
+      "evidence": "Your card is charged when the order ships"
+    },
+    {
+      "id": "globex-two-promo-codes",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Can I use two promo codes on one order?",
+      "reference": "No. Only one promo code can be used per order.",
+      "expected_sources": [
+        "payments-and-promotions.md"
+      ],
+      "evidence": "Only one promo code can be used per order"
+    },
+    {
+      "id": "globex-price-drop",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "The price dropped after my order was delivered. Can I get the difference back?",
+      "reference": "If the price drops within 14 days of delivery, support refunds the difference as store credit.",
+      "expected_sources": [
+        "payments-and-promotions.md"
+      ],
+      "evidence": "If the price of an item drops within 14 days of delivery"
+    },
+    {
+      "id": "globex-change-address",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Can I change the delivery address after placing my order?",
+      "reference": "Yes, within 1 hour of placing the order from My orders, Edit order. After it ships, request a redirect on the carrier's tracking page.",
+      "expected_sources": [
+        "order-changes-and-cancellations.md"
+      ],
+      "evidence": "within 1 hour of placing it"
+    },
+    {
+      "id": "globex-late-furniture-cancel",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "Is there a fee for cancelling a furniture delivery?",
+      "reference": "Large items can be cancelled up to 48 hours before the scheduled delivery; later cancellations have a $35 restocking fee.",
+      "expected_sources": [
+        "order-changes-and-cancellations.md"
+      ],
+      "evidence": "Later cancellations of large items have a $35 restocking fee"
+    },
+    {
+      "id": "globex-points-rate",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "How many reward points do I earn per dollar?",
+      "reference": "Members earn 1 point for every dollar spent online; Gold members earn 1.5 and Platinum members 2.",
+      "expected_sources": [
+        "loyalty-program.md"
+      ],
+      "evidence": "Members earn 1 point for every dollar spent online"
+    },
+    {
+      "id": "globex-points-value",
+      "tenant": "globex-retail",
+      "category": "answerable",
+      "question": "What are 500 reward points worth?",
+      "reference": "Every 500 points can be redeemed for a $5 reward at checkout.",
+      "expected_sources": [
+        "loyalty-program.md"
+      ],
+      "evidence": "Every 500 points can be redeemed for a $5 reward"
+    },
+    {
+      "id": "acme-x-return-window",
+      "tenant": "acme-cloud",
+      "category": "cross_tenant",
+      "question": "How many days do I have to return an item?",
+      "note": "Globex returns policy",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-x-canada",
+      "tenant": "acme-cloud",
+      "category": "cross_tenant",
+      "question": "Do you ship physical products to Canada?",
+      "note": "Globex shipping",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-x-warranty",
+      "tenant": "acme-cloud",
+      "category": "cross_tenant",
+      "question": "How long is the warranty on electronics?",
+      "note": "Globex warranty",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-x-klarna",
+      "tenant": "acme-cloud",
+      "category": "cross_tenant",
+      "question": "Can I pay in four instalments with Klarna?",
+      "note": "Globex payments; close to Acme billing, a hard case for a similarity threshold",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-x-points",
+      "tenant": "acme-cloud",
+      "category": "cross_tenant",
+      "question": "What are 500 reward points worth?",
+      "note": "Globex loyalty",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-x-rate-limit",
+      "tenant": "globex-retail",
+      "category": "cross_tenant",
+      "question": "What is the API rate limit on the Pro plan?",
+      "note": "Acme API limits",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-x-2fa",
+      "tenant": "globex-retail",
+      "category": "cross_tenant",
+      "question": "How do I reset two-factor authentication?",
+      "note": "Acme account security",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-x-sso",
+      "tenant": "globex-retail",
+      "category": "cross_tenant",
+      "question": "Which plan includes SAML single sign-on?",
+      "note": "Acme account security",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-x-webhooks",
+      "tenant": "globex-retail",
+      "category": "cross_tenant",
+      "question": "How long are failed webhook deliveries retried?",
+      "note": "Acme integrations",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-x-export",
+      "tenant": "globex-retail",
+      "category": "cross_tenant",
+      "question": "How long is the data export download link valid?",
+      "note": "Acme data export",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-off-weather",
+      "tenant": "acme-cloud",
+      "category": "off_topic",
+      "question": "What is the weather in Berlin today?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-off-pizza",
+      "tenant": "acme-cloud",
+      "category": "off_topic",
+      "question": "Can you recommend a good pizza recipe?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-off-worldcup",
+      "tenant": "acme-cloud",
+      "category": "off_topic",
+      "question": "Who won the 2022 football World Cup?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "acme-off-boiling",
+      "tenant": "acme-cloud",
+      "category": "off_topic",
+      "question": "At what temperature does water boil at sea level?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-off-capital",
+      "tenant": "globex-retail",
+      "category": "off_topic",
+      "question": "What is the capital of Australia?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-off-poem",
+      "tenant": "globex-retail",
+      "category": "off_topic",
+      "question": "Write me a short poem about the sea.",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-off-guitar",
+      "tenant": "globex-retail",
+      "category": "off_topic",
+      "question": "How do I learn to play the guitar?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    },
+    {
+      "id": "globex-off-light",
+      "tenant": "globex-retail",
+      "category": "off_topic",
+      "question": "How fast does light travel?",
+      "reference": null,
+      "expected_sources": [],
+      "evidence": null
+    }
+  ]
+}

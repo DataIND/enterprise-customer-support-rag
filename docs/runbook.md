@@ -64,7 +64,7 @@ curl -X POST http://localhost:8000/api/v1/chat \
 | Document `failed` right after upload | `documents.error_message`; Redis if enqueue failed |
 | Document `failed` | `documents.error_message`; file type support. Ingestion retries stay `processing` until the last attempt |
 | Empty / abstained answers | Ingestion `ready`; similarity threshold; embeddings |
-| Every answer abstains, even for questions the demo documents answer | Sources show the scores; if relevant chunks score below `RETRIEVAL_SIMILARITY_THRESHOLD` (0.7 by default), lower it in `.env` (for example 0.5) and restart the API. Phase 5's evaluation sets this value from data |
+| Every answer abstains, even for questions the demo documents answer | Sources show the scores; if relevant chunks score below `RETRIEVAL_SIMILARITY_THRESHOLD` (0.7 by default), run `make eval-retrieval`, set it in `.env` to the recommended threshold, and restart the API |
 | UI sidebar shows the API as not reachable | `docker compose ps api` (it must be healthy); `RAG_API_URL` for the `ui` service is `http://api:8000` inside Compose |
 | UI sign-in returns "API error 404" | `AUTH_DEV_TOKEN_ENABLED` is false, so the development token route is off |
 | `make seed` waits for the API, then fails | First start still pulling models: `docker compose logs -f ollama-pull`; re-run `make seed` once the API is healthy |
@@ -92,3 +92,14 @@ To recreate a local database instead, stop the stack and remove only the Postgre
 - Never commit `.env`
 - Rotate `JWT_SECRET_KEY` and `LANGSMITH_API_KEY` if exposed
 - Use distinct credentials per environment
+
+## Evaluation
+
+| Symptom | Check |
+|---|---|
+| `Refusing to reset database` | `EVAL_DATABASE_URL` must name a database containing `eval`; it is dropped and rebuilt on every run |
+| `Golden set does not match the documents` | A file in `knowledge/demo/` changed. Update the row's `evidence` quote (and answer) or restore the file |
+| CI `retrieval-eval` fails with `tenant_violations` | Treat as a security bug: a search ran without the tenant predicate |
+| CI `retrieval-eval` fails below a floor | Read the "expected document not ranked first" and "wrong decision" lists in the job log. If the drop is intended (new model, chunk size or threshold), download `gate.proposed.json` from the job artifacts, review it and commit it as `eval/gate.json` |
+| `make eval` says Ragas is not installed | `pip install -e ".[eval]"`, or `--no-ragas` for the chain-only scores |
+| Ragas scores missing, `score_errors` in the results JSON | The judge returned invalid JSON. Use a larger judge (`EVAL_JUDGE_MODEL`) |

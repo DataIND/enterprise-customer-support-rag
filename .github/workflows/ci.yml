@@ -58,3 +58,71 @@ jobs:
           name: coverage-xml
           path: coverage.xml
           if-no-files-found: ignore
+
+  retrieval-eval:
+    # Scores retrieval with the real embedding model on the golden set and fails if
+    # quality drops under eval/gate.json or any chunk crosses a tenant boundary.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rag_eval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rag_eval"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
+        options: >-
+          --health-cmd "ollama list"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      OLLAMA_BASE_URL: http://localhost:11434
+      EVAL_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/rag_eval
+      JWT_SECRET_KEY: ci-eval-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Pull the embedding model
+        run: |
+          curl -sf http://localhost:11434/api/pull \
+            -d '{"model": "nomic-embed-text", "stream": false}'
+
+      - name: Retrieval evaluation and gate
+        run: |
+          python -m eval.retrieval \
+            --gate eval/gate.json \
+            --output eval-results/retrieval.json \
+            --write-gate eval-results/gate.proposed.json
+
+      - name: Upload evaluation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrieval-eval
+          path: eval-results/
+          if-no-files-found: ignore

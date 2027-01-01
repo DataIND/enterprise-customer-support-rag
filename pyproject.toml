@@ -41,6 +41,11 @@ dev = [
   "types-python-jose>=3.3.0",
   "pre-commit>=3.7.0",
 ]
+# Answer evaluation with an LLM judge: python -m eval.run_ragas
+eval = [
+  "ragas>=0.4.4,<0.5",
+  "openai>=1.40.0",
+]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
@@ -71,7 +76,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app"]
+known-first-party = ["app", "eval", "ui", "scripts"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.flake8-bugbear]
@@ -80,7 +85,7 @@ extend-immutable-calls = ["fastapi.File", "fastapi.Depends", "fastapi.Query", "f
 
 [tool.mypy]
 python_version = "3.11"
-files = ["app", "ui", "scripts"]
+files = ["app", "ui", "scripts", "eval"]
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
 warn_redundant_casts = true
@@ -89,6 +94,11 @@ check_untyped_defs = true
 
 [[tool.mypy.overrides]]
 module = ["celery.*", "docling.*", "pgvector.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Optional `eval` extra: CI type-checks without it installed.
+module = ["ragas.*", "openai.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]
